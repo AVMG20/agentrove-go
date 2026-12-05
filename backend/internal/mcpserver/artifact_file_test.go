@@ -31,13 +31,13 @@ func TestArtifactFromBoxFile(t *testing.T) {
 	created := callTool(t, m, c, "create_artifact", map[string]any{
 		"title": "Game", "file_path": "/home/user/projects/game/dist/index.html"})["artifact"].(map[string]any)
 	id := created["id"].(string)
-	got := callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id})["artifact"].(map[string]any)
+	got := callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id, "include_html": true})["artifact"].(map[string]any)
 	if got["html"] != page {
 		t.Fatalf("published html has %d chars, want %d", len(got["html"].(string)), len(page))
 	}
 
 	callTool(t, m, c, "update_artifact", map[string]any{"artifact_id": id, "file_path": "/home/user/out/v2.html"})
-	got = callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id})["artifact"].(map[string]any)
+	got = callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id, "include_html": true})["artifact"].(map[string]any)
 	if got["html"] != "<p>v2</p>" || got["current_version"].(float64) != 2 {
 		t.Fatalf("after update: %v", got)
 	}
