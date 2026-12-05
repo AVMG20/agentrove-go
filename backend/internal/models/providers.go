@@ -127,9 +127,18 @@ func ValidModelFor(provider, id string) bool {
 }
 
 // DefaultModel is the model a provider's turns fall back to when the
-// requested one belongs to another provider (automations, MCP).
+// requested one belongs to another provider (automations, MCP). Claude's
+// picker lists Opus first, but a fallback should be Sonnet.
 func DefaultModel(provider string) string {
-	if ms := ModelsFor(provider); len(ms) > 0 {
+	ms := ModelsFor(provider)
+	if provider == ProviderClaude {
+		for _, m := range ms {
+			if !m.Legacy && strings.Contains(strings.ToLower(m.ID), "sonnet") {
+				return m.ID
+			}
+		}
+	}
+	if len(ms) > 0 {
 		return ms[0].ID
 	}
 	return ""

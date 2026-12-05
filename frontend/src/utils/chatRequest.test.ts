@@ -28,8 +28,8 @@ describe('coerceThinkingMode', () => {
       model_id: 'claude-sonnet-5',
       thinking_modes: ['low', 'medium', 'high', 'xhigh'],
     });
-    expect(coerceThinkingMode('', undefined)).toBe('high');
-    expect(coerceThinkingMode('unknown', sonnet)).toBe('high');
+    expect(coerceThinkingMode('', undefined)).toBe('medium');
+    expect(coerceThinkingMode('unknown', sonnet)).toBe('medium');
   });
 });
 

@@ -116,7 +116,7 @@ func validateStreamAction(raw map[string]json.RawMessage, a *models.StreamAction
 		a.PermissionMode = "bypassPermissions"
 	}
 	if _, ok := raw["thinking_mode"]; !ok {
-		a.ThinkingMode = "high"
+		a.ThinkingMode = "medium"
 	}
 	switch {
 	case !lenBetween(a.Label, 1, 60):

@@ -130,7 +130,7 @@ describe('form factories and static config', () => {
       enabled: true,
       persona_name: 'Default',
       permission_mode: 'bypassPermissions',
-      thinking_mode: 'high',
+      thinking_mode: 'medium',
     });
   });
 

@@ -62,8 +62,36 @@ func TestReportClaudeCLINewModel(t *testing.T) {
 	if !ok || m.Name != "Fable 5.3" || m.AgentKind != ProviderClaude || !reflect.DeepEqual(m.EffortLevels, []string{"low", "high"}) {
 		t.Fatalf("fable 5.3 = %+v", m)
 	}
-	if ProviderOf("claude-fable-5-3") != ProviderClaude || DefaultModel(ProviderClaude) != "claude-opus-5-5" {
+	if ProviderOf("claude-fable-5-3") != ProviderClaude || DefaultModel(ProviderClaude) != "claude-sonnet-5-5" {
 		t.Fatal("new model not resolvable")
+	}
+}
+
+func TestDefaultModelIsSonnetForClaude(t *testing.T) {
+	resetReported(t)
+	if got := DefaultModel(ProviderClaude); got != "claude-sonnet-5-5" {
+		t.Fatalf("DefaultModel(claude) = %q", got)
+	}
+}
+
+func TestDefaultModelSkipsLegacySonnet(t *testing.T) {
+	resetReported(t)
+	ReportClaudeCLI("2.1.400", []CLIModel{
+		{Value: "default", ResolvedModel: "claude-opus-5-5"},
+		{Value: "opus", ResolvedModel: "claude-opus-5-5"},
+		{Value: "sonnet", ResolvedModel: "claude-sonnet-5-6"},
+	})
+	if m, ok := LookupModel("claude-sonnet-5-5"); !ok || !m.Legacy {
+		t.Fatalf("sonnet 5.5 = %+v, %v", m, ok)
+	}
+	if got := DefaultModel(ProviderClaude); got != "claude-sonnet-5-6" {
+		t.Fatalf("DefaultModel(claude) = %q", got)
+	}
+}
+
+func TestDefaultModelKeepsFirstForOtherProviders(t *testing.T) {
+	if got := DefaultModel(ProviderAntigravity); got != "gemini-3.8-flash-high" {
+		t.Fatalf("DefaultModel(antigravity) = %q", got)
 	}
 }
 
