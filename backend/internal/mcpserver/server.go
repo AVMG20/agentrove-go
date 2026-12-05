@@ -357,11 +357,15 @@ func (m *Module) callTool(ctx context.Context, c *caller, t *tool, args json.Raw
 	if err != nil {
 		return errorResult(errorMessage(err))
 	}
-	text, merr := json.Marshal(out)
-	if merr != nil {
-		return errorResult("Failed to encode result: " + merr.Error())
+	// json.Marshal HTML-escapes <, > and &, which the model would read as noise.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(out); err != nil {
+		return errorResult("Failed to encode result: " + err.Error())
 	}
-	res := map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}, "isError": false}
+	text := strings.TrimSuffix(buf.String(), "\n")
+	res := map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": false}
 	if obj, ok := out.(map[string]any); ok {
 		res["structuredContent"] = obj
 	}

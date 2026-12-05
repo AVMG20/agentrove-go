@@ -193,7 +193,7 @@ func TestArtifactAndPersonaTools(t *testing.T) {
 	if updated["version"].(float64) != 2 {
 		t.Fatalf("updated: %v", updated)
 	}
-	got := callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id})["artifact"].(map[string]any)
+	got := callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id, "include_html": true})["artifact"].(map[string]any)
 	if got["html"] != "<p>v2</p>" || got["title"] != "Report" {
 		t.Fatalf("got: %v", got)
 	}
@@ -206,7 +206,7 @@ func TestArtifactAndPersonaTools(t *testing.T) {
 		t.Fatalf("edited: %v", edited)
 	}
 	callTool(t, m, c, "restore_artifact", map[string]any{"artifact_id": id, "version": 1})
-	got = callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id, "version": 3})["artifact"].(map[string]any)
+	got = callTool(t, m, c, "get_artifact", map[string]any{"artifact_id": id, "version": 3, "include_html": true})["artifact"].(map[string]any)
 	if got["html"] != "<p>v3</p>" || got["current_version"].(float64) != 4 || len(got["versions"].([]any)) != 4 {
 		t.Fatalf("got v3: %v", got)
 	}
