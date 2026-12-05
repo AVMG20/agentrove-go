@@ -49,7 +49,9 @@ type Module struct {
 const Instructions = "An artifact is an HTML page published with create_artifact: it gets a link the user can open " +
 	"and share. When the user asks for an artifact, or for a page, report, dashboard, chart or diagram to view or share, " +
 	"use the artifacts skill and publish an artifact instead of writing an .html file. Artifacts are private until " +
-	"the user makes them public, so publishing needs no confirmation."
+	"the user makes them public, so publishing needs no confirmation. For a large page (a built game or app), write it " +
+	"to a file under /home/user and pass file_path to create_artifact or update_artifact instead of html: one call " +
+	"publishes it, whatever its size. Never split a page into chunks or append it piece by piece."
 
 func New(a *app.App, au *automation.Service, ar *artifact.Service) *Module {
 	m := &Module{a: a, automations: au, artifacts: ar}

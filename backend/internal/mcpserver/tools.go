@@ -193,21 +193,24 @@ func (m *Module) buildTools() []*tool {
 				"(cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com, Google Fonts) and fetch() to public CORS APIs work. The page " +
 				"runs sandboxed with an opaque origin: cookies, localStorage, sessionStorage and Bitbox's API are unavailable, " +
 				"so keep state that must survive a reload in Kit.store (see the artifacts skill). Make it responsive and readable on " +
-				"its own; it is shown full-screen.\n\nArtifacts start " +
+				"its own; it is shown full-screen.\n\nFor a page bigger than a few KB (a built game or app), write it to a file in your box " +
+				"and pass file_path instead of html: the server reads the file directly, so the page never has to pass through " +
+				"your output. file_path is an absolute path under /home/user (projects are in /home/user/projects).\n\nArtifacts start " +
 				"private: only the user, signed in, can open the link; they can make it public from the page. Returns the " +
 				"artifact's id, url, version and visibility. Always give the user the url (as a markdown link) in your reply. To " +
 				"revise it later, call edit_artifact (small changes) or update_artifact with its id instead of creating a new one. " +
 				"The artifacts skill documents the styling kit (layout, charts, tables, diagrams, diffs, persistent state).",
-			schema:  object(props{"title": str(""), "html": str("")}, "title", "html"),
+			schema:  object(props{"title": str(""), "html": str(""), "file_path": str("Absolute path of the page in your box, instead of html.")}, "title"),
 			handler: m.createArtifact,
 		},
 		{
 			name: "update_artifact", artifact: true,
 			description: "Replace an existing artifact's HTML, and optionally its title.\n\n`html` is the complete new document, " +
-				"not a diff; for targeted changes use edit_artifact instead. The link stays the same " +
+				"not a diff; for targeted changes use edit_artifact instead. Pass file_path instead of html to republish a page from " +
+				"a file in your box (an absolute path under /home/user); after a rebuild this is one call, whatever the size. The link stays the same " +
 				"and the version increments; open viewers pick up the new version on reload. Visibility is left unchanged. " +
 				"Returns the updated artifact's id, url, version and visibility; share the url with the user again.",
-			schema:  object(props{"artifact_id": str(""), "html": str(""), "title": optStr()}, "artifact_id", "html"),
+			schema:  object(props{"artifact_id": str(""), "html": str(""), "file_path": str("Absolute path of the page in your box, instead of html."), "title": optStr()}, "artifact_id"),
 			handler: m.updateArtifact,
 		},
 		{
