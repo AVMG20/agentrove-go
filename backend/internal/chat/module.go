@@ -1161,9 +1161,10 @@ func (m *Module) hookStartTurn(r app.ChatTurnRequest) (app.ChatTurnResult, error
 // account.
 var errNoClaude = errors.New("generating text needs a Claude account (Settings → Providers)")
 
-// generateText runs a one-shot Claude prompt (prompt enhancing, titles) on
-// the user's default Claude account. A Codex or Antigravity thread's model
-// can't run on Claude, so Haiku stands in.
+// generateText runs a one-shot Claude prompt on the user's default Claude
+// account. A Codex or Antigravity thread's model can't run on Claude, so Haiku
+// stands in. Callers pass the helper model (see generateHelperText) unless the
+// model is the user's own pick (ask-about-code).
 func (m *Module) generateText(ctx context.Context, userID, modelID, systemPrompt, prompt string) (string, error) {
 	if modelID == "" || otherProviderModel(modelID) {
 		modelID = "haiku"
@@ -1178,6 +1179,17 @@ func (m *Module) generateText(ctx context.Context, userID, modelID, systemPrompt
 	return run.Run(ctx, modelID, systemPrompt, prompt)
 }
 
+// generateHelperText runs a one-shot prompt on the user's helper model
+// (titles, prompt enhancing, commit messages, PR descriptions). Those are
+// not worth the chat's model, which is usually the expensive one.
+func (m *Module) generateHelperText(ctx context.Context, userID, systemPrompt, prompt string) (string, error) {
+	st, err := m.a.Store.GetUserSettings(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	return m.generateText(ctx, userID, st.TitleModelID, systemPrompt, prompt)
+}
+
 // generateTitle replaces a new chat's placeholder title (one derived from the
 // prompt) with a generated one. Deliberate titles (automation runs, MCP
 // create_chat) and renames made meanwhile are kept.
@@ -1187,11 +1199,7 @@ func (m *Module) generateTitle(userID string, chat *models.Chat, prompt string) 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	st, err := m.a.Store.GetUserSettings(ctx, userID)
-	if err != nil {
-		return
-	}
-	title, err := m.generateText(ctx, userID, st.TitleModelID, prompts.GenerateTitleSystemPrompt,
+	title, err := m.generateHelperText(ctx, userID, prompts.GenerateTitleSystemPrompt,
 		"Generate a title for this message:\n<message>\n"+prompt+"\n</message>")
 	if err != nil {
 		if !errors.Is(err, errNoClaude) {

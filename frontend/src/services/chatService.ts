@@ -310,14 +310,12 @@ async function setChatArchived(chatId: string, archived: boolean): Promise<Chat>
   });
 }
 
-async function enhancePrompt(prompt: string, modelId: string): Promise<string> {
+async function enhancePrompt(prompt: string): Promise<string> {
   validateRequired(prompt, 'Prompt');
-  validateRequired(modelId, 'Model ID');
 
   return serviceCall(async () => {
     const formData = new FormData();
     formData.append('prompt', prompt);
-    formData.append('model_id', modelId);
 
     const response = await apiClient.postForm<{ enhanced_prompt: string }>(
       '/chat/enhance-prompt',

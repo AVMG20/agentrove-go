@@ -4,7 +4,6 @@ import { useEnhancePromptMutation } from '@/hooks/queries/useChatQueries';
 interface UseInputEnhanceOptions {
   setMessage: (value: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
-  selectedModelId: string;
   messageRef: RefObject<string>;
   hasMessage: boolean;
 }
@@ -12,7 +11,6 @@ interface UseInputEnhanceOptions {
 export function useInputEnhance({
   setMessage,
   textareaRef,
-  selectedModelId,
   messageRef,
   hasMessage,
 }: UseInputEnhanceOptions) {
@@ -41,8 +39,8 @@ export function useInputEnhance({
 
   const handleEnhancePrompt = useCallback(() => {
     if (!hasMessage || isEnhancing) return;
-    enhancePromptMutation.mutate({ prompt: messageRef.current.trim(), modelId: selectedModelId });
-  }, [hasMessage, isEnhancing, selectedModelId, enhancePromptMutation, messageRef]);
+    enhancePromptMutation.mutate(messageRef.current.trim());
+  }, [hasMessage, isEnhancing, enhancePromptMutation, messageRef]);
 
   return {
     isEnhancing,

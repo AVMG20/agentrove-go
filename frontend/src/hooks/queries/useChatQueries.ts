@@ -516,23 +516,15 @@ export const useDeleteAllChatsMutation = () => {
   });
 };
 
-interface EnhancePromptParams {
-  prompt: string;
-  modelId: string;
-}
-
 export const useGenerateChatTitleMutation = () => {
   return useMutation({
     mutationFn: (chatId: string) => chatService.generateChatTitle(chatId),
   });
 };
 
-export const useEnhancePromptMutation = (
-  options?: UseMutationOptions<string, Error, EnhancePromptParams>,
-) => {
+export const useEnhancePromptMutation = (options?: UseMutationOptions<string, Error, string>) => {
   return useMutation({
-    mutationFn: ({ prompt, modelId }: EnhancePromptParams) =>
-      chatService.enhancePrompt(prompt, modelId),
+    mutationFn: (prompt: string) => chatService.enhancePrompt(prompt),
     ...options,
   });
 };

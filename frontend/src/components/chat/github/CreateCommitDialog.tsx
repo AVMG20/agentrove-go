@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/primitives/Button/Button';
 import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
 import { Textarea } from '@/components/ui/primitives/Textarea/Textarea';
 import { useActiveChat } from '@/hooks/useActiveChat';
-import { useModelStore } from '@/store/modelStore';
 import { useGitCommitMutation, useGitDiffQuery } from '@/hooks/queries/useSandboxQueries';
 import { useGenerateCommitMessageMutation } from '@/hooks/queries/useGitHubQueries';
 import { MAX_DIFF_LENGTH } from '@/config/constants';
@@ -31,20 +30,9 @@ export function CreateCommitDialog({ onClose }: CreateCommitDialogProps) {
     false,
     worktreeCwd,
   );
-  // Resolve the model from the active git chat (modelStore is keyed per chat), not
-  // the primary chat session — in split view this dialog targets the active split pane.
-  const selectedModelId = useModelStore((s) =>
-    currentChat ? (s.modelByChat[currentChat.id] ?? '') : '',
-  );
-
   const hasDiff = !!diffData?.diff && !isPlaceholderData;
-  const hasModel = !!selectedModelId.trim();
-  const canGenerate = hasDiff && hasModel && !generateMessage.isPending;
-  const generateDisabledReason = !hasModel
-    ? 'Select a model first'
-    : !hasDiff
-      ? (diffData?.error ?? 'No changes to commit')
-      : undefined;
+  const canGenerate = hasDiff && !generateMessage.isPending;
+  const generateDisabledReason = hasDiff ? undefined : (diffData?.error ?? 'No changes to commit');
 
   const [message, setMessage] = useState('');
 
@@ -56,10 +44,7 @@ export function CreateCommitDialog({ onClose }: CreateCommitDialogProps) {
         ? rawDiff.slice(0, MAX_DIFF_LENGTH) + '\n\n(diff truncated)'
         : rawDiff;
     try {
-      const result = await generateMessage.mutateAsync({
-        diff,
-        model_id: selectedModelId,
-      });
+      const result = await generateMessage.mutateAsync({ diff });
       setMessage(result.message);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to generate commit message');

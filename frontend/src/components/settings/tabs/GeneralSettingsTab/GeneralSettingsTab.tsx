@@ -280,8 +280,10 @@ export function GeneralSettingsTab({
           </div>
           <div className={styles['pref-row-notif']}>
             <div className={styles['pref-text']}>
-              <h3 className={styles['setting-title']}>Title Generation Model</h3>
-              <p className={styles['field-desc']}>Model used to generate chat titles.</p>
+              <h3 className={styles['setting-title']}>Helper model</h3>
+              <p className={styles['field-desc']}>
+                Used for chat titles, prompt enhancing, and AI commit messages and PR descriptions.
+              </p>
             </div>
             <ModelSelector
               selectedModelId={settings.title_model_id}

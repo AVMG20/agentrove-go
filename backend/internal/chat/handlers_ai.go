@@ -17,7 +17,7 @@ func (m *Module) enhancePrompt(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	prompt := r.FormValue("prompt")
-	out, err := m.generateText(r.Context(), user(r).ID, r.FormValue("model_id"), prompts.EnhancePrompt, "Enhance this prompt: "+prompt)
+	out, err := m.generateHelperText(r.Context(), user(r).ID, prompts.EnhancePrompt, "Enhance this prompt: "+prompt)
 	if err != nil {
 		return httpx.Errorf(502, "%v", err)
 	}
@@ -39,11 +39,7 @@ func (m *Module) generateTitleHandler(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return httpx.BadRequest("Chat has no messages to generate a title from")
 	}
-	st, err := m.a.Store.GetUserSettings(r.Context(), u.ID)
-	if err != nil {
-		return err
-	}
-	title, err := m.generateText(r.Context(), u.ID, st.TitleModelID, prompts.GenerateTitleSystemPrompt, "Generate a title for this message:\n<message>\n"+prompt+"\n</message>")
+	title, err := m.generateHelperText(r.Context(), u.ID, prompts.GenerateTitleSystemPrompt, "Generate a title for this message:\n<message>\n"+prompt+"\n</message>")
 	if errors.Is(err, errNoClaude) {
 		return httpx.BadRequest("Generating a title needs a Claude account (Settings → Providers)")
 	}
