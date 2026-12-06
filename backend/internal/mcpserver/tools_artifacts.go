@@ -21,20 +21,25 @@ func (m *Module) artifactSummary(x *artifact.Artifact) map[string]any {
 
 func (m *Module) createArtifact(ctx context.Context, c *caller, args json.RawMessage) (any, error) {
 	var a struct {
-		Title string `json:"title"`
-		HTML  string `json:"html"`
+		Title    string  `json:"title"`
+		HTML     string  `json:"html"`
+		FilePath *string `json:"file_path"`
 	}
 	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	html, err := m.pageSource(c.userID, a.HTML, a.FilePath)
+	if err != nil {
 		return nil, err
 	}
 	var chatID *string
 	if c.chatID != "" {
 		chatID = &c.chatID
 	}
-	x, err := m.artifacts.Create(ctx, c.userID, a.Title, a.HTML, chatID)
+	x, err := m.artifacts.Create(ctx, c.userID, a.Title, html, chatID)
 	if errors.Is(err, artifact.ErrChatNotFound) {
 		// A chat id the user doesn't own: publish unlinked rather than fail.
-		x, err = m.artifacts.Create(ctx, c.userID, a.Title, a.HTML, nil)
+		x, err = m.artifacts.Create(ctx, c.userID, a.Title, html, nil)
 	}
 	if err != nil {
 		return nil, err
@@ -46,6 +51,7 @@ func (m *Module) updateArtifact(ctx context.Context, c *caller, args json.RawMes
 	var a struct {
 		ArtifactID string  `json:"artifact_id"`
 		HTML       string  `json:"html"`
+		FilePath   *string `json:"file_path"`
 		Title      *string `json:"title"`
 	}
 	if err := decode(args, &a); err != nil {
@@ -54,7 +60,11 @@ func (m *Module) updateArtifact(ctx context.Context, c *caller, args json.RawMes
 	if a.Title != nil && *a.Title == "" {
 		a.Title = nil
 	}
-	x, err := m.artifacts.Update(ctx, a.ArtifactID, c.userID, a.Title, &a.HTML, nil)
+	html, err := m.pageSource(c.userID, a.HTML, a.FilePath)
+	if err != nil {
+		return nil, err
+	}
+	x, err := m.artifacts.Update(ctx, a.ArtifactID, c.userID, a.Title, &html, nil)
 	if err != nil {
 		return nil, err
 	}

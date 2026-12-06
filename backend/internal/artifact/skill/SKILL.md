@@ -9,7 +9,8 @@ An artifact is a single self-contained HTML page published with the `create_arti
 
 - Use an artifact instead of writing an `.html` file whenever the page is meant to be viewed or shared.
 - Always reply with the link as a markdown link: `[Title](url)`.
-- To change one, prefer `edit_artifact` (exact find-and-replace edits) over resending the page with `update_artifact`; the link stays the same either way. Find the exact text to change with `get_artifact` and its `search` (the `matches` give each occurrence with a snippet of context) rather than reading the whole page; pass `include_html: true` only when the whole page is needed. `list_artifacts` with `this_chat: true` finds the ones from this chat.
+- For a large page, such as a built game or app, write it to a file in your box and pass `file_path` (an absolute path under `/home/user`) to `create_artifact` or `update_artifact` instead of `html`. The server reads the file itself, so a page of any size up to the limit publishes in one call. Never split a page into chunks and append them.
+- To change one, prefer `edit_artifact` (exact find-and-replace edits) over resending the page with `update_artifact`; the link stays the same either way. Read the current HTML with `get_artifact` first. `list_artifacts` with `this_chat: true` finds the ones from this chat.
 - Every content change is a new version. `get_artifact` lists them (`versions`) and reads an old one with `version`; `restore_artifact` rolls back.
 - After the user has opened a new version, check `page_errors` from `get_artifact` (returned by default, without the HTML): script errors, failed loads and `console.error` output their browser hit. Fix them before calling the page done.
 - Artifacts start private: only the user, signed in, can open them. The user makes one public (anyone with the link) with the toggle on the artifact page; you can't change visibility.
