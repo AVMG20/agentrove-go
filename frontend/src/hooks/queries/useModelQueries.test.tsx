@@ -23,8 +23,9 @@ const model = (model_id: string, over: Partial<Model> = {}): Model => ({
 });
 
 const CATALOGUE = [
-  model('claude-opus-5'),
-  model('claude-sonnet-5'),
+  model('claude-fable-5-2'),
+  model('claude-sonnet-5-5'),
+  model('claude-opus-5-5'),
   model('claude-haiku-5'),
   model('claude-sonnet-4-old', { legacy: true }),
 ];
@@ -48,21 +49,21 @@ describe('useModelSelection default model', () => {
     cleanup();
   });
 
-  it('starts a chat with no stored model on the first non-legacy Sonnet, not Opus', async () => {
+  it('starts a chat with no stored model on Opus 5.5 even when it is not listed first', async () => {
     selectFor();
-    await waitFor(() => expect(useModelStore.getState().modelByChat.c1).toBe('claude-sonnet-5'));
+    await waitFor(() => expect(useModelStore.getState().modelByChat.c1).toBe('claude-opus-5-5'));
   });
 
-  it('falls back to the first non-legacy model when no Sonnet is available', async () => {
+  it('falls back to the first non-legacy model when Opus 5.5 is not listed', async () => {
     getModels.mockResolvedValue([model('claude-opus-5'), model('claude-haiku-5')]);
     selectFor();
     await waitFor(() => expect(useModelStore.getState().modelByChat.c1).toBe('claude-opus-5'));
   });
 
-  it('keeps the first model of a non-Claude provider even when it lists a Sonnet', async () => {
+  it('keeps the first model of a non-Claude provider even when it lists Opus 5.5', async () => {
     getModels.mockResolvedValue([
       model('gemini-3.8-flash-high', { agent_kind: 'antigravity' }),
-      model('claude-sonnet-4-6', { agent_kind: 'antigravity' }),
+      model('claude-opus-5-5', { agent_kind: 'antigravity' }),
     ]);
     selectFor();
     await waitFor(() =>
@@ -70,7 +71,7 @@ describe('useModelSelection default model', () => {
     );
   });
 
-  it('prefers the initial model over the Sonnet fallback when it is valid', async () => {
+  it('prefers the initial model over the default when it is valid', async () => {
     selectFor('claude-haiku-5');
     await waitFor(() => expect(useModelStore.getState().modelByChat.c1).toBe('claude-haiku-5'));
   });

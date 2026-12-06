@@ -9,11 +9,13 @@ import { queryKeys } from './queryKeys';
 const EMPTY_MODEL_MAP = new Map<string, Model>();
 const DEFAULT_MODEL_KEY = '__default__';
 
-// The Claude catalogue lists Opus first; a chat that hasn't picked a model should start on Sonnet.
-// Other providers (Antigravity lists a Claude Sonnet too) keep their own first model.
+export const DEFAULT_CLAUDE_MODEL_ID = 'claude-opus-5-5';
+
+// Claude chats start on a fixed model rather than whatever the CLI lists first. Other providers
+// (Antigravity lists Claude ids too) keep their own first model.
 const pickDefaultModelId = (models: Model[]): string | undefined =>
   (
-    models.find((m) => m.agent_kind === 'claude' && !m.legacy && /sonnet/i.test(m.model_id)) ??
+    models.find((m) => m.agent_kind === 'claude' && m.model_id === DEFAULT_CLAUDE_MODEL_ID) ??
     models.find((m) => !m.legacy)
   )?.model_id;
 

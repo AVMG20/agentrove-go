@@ -288,6 +288,14 @@ func TestValidateModelPerProvider(t *testing.T) {
 	if effort, err := validateModel(&in, models.ProviderCodex); err != nil || effort != "" {
 		t.Fatalf("codex max falls back to the default: %q %v", effort, err)
 	}
+	in = startInput{modelID: "gpt-6-luna"}
+	if effort, err := validateModel(&in, models.ProviderCodex); err != nil || effort != models.DefaultEffort {
+		t.Fatalf("codex without an effort gets the default: %q %v", effort, err)
+	}
+	in = startInput{modelID: "claude-opus-5-5"}
+	if effort, err := validateModel(&in, models.ProviderClaude); err != nil || effort != models.DefaultEffort {
+		t.Fatalf("claude without an effort gets the default: %q %v", effort, err)
+	}
 	in = startInput{modelID: "claude-opus-5-5"}
 	if _, err := validateModel(&in, models.ProviderCodex); err == nil {
 		t.Fatal("a Claude model on a Codex chat must be refused")

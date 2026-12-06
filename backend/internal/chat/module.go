@@ -824,6 +824,12 @@ func validateModel(in *startInput, provider string) (string, error) {
 		}
 		in.modelID = models.DefaultModel(provider)
 	}
+	if db.Deref(in.thinkingMode) == "" {
+		// Automations and MCP-started chats may send no effort; they get the
+		// same default as a new chat in the UI rather than the CLI's own.
+		effort := models.DefaultEffort
+		in.thinkingMode = &effort
+	}
 	switch provider {
 	case models.ProviderClaude:
 		effort, ok := claude.Effort(in.thinkingMode)

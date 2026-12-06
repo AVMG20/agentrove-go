@@ -22,6 +22,7 @@ interface ChatSettingsState {
   setWorktreeBaseBranch: (chatId: string, branch: string | undefined) => void;
   setPersona: (chatId: string, name: string) => void;
   initChatFromDefaults: (chatId: string) => void;
+  clearNewChatThinkingMode: () => void;
 }
 
 export const useChatSettingsStore = create<ChatSettingsState>()(
@@ -63,6 +64,14 @@ export const useChatSettingsStore = create<ChatSettingsState>()(
         set((state) => ({
           personaByChat: { ...state.personaByChat, [chatId]: name },
         })),
+      // Effort isn't carried from one new chat to the next; every chat starts
+      // on DEFAULT_THINKING_MODE.
+      clearNewChatThinkingMode: () =>
+        set((state) => {
+          const rest = { ...state.thinkingModeByChat };
+          delete rest[DEFAULT_KEY];
+          return { thinkingModeByChat: rest };
+        }),
       // Seed a new chat from __default__ toolbar settings.
       initChatFromDefaults: (chatId) => {
         const state = get();

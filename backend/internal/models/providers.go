@@ -126,14 +126,21 @@ func ValidModelFor(provider, id string) bool {
 	return false
 }
 
+// DefaultClaudeModel and DefaultEffort are what a chat starts on when nothing
+// else is chosen; the frontend's new-chat defaults match them.
+const (
+	DefaultClaudeModel = "claude-opus-5-5"
+	DefaultEffort      = "medium"
+)
+
 // DefaultModel is the model a provider's turns fall back to when the
-// requested one belongs to another provider (automations, MCP). Claude's
-// picker lists Opus first, but a fallback should be Sonnet.
+// requested one belongs to another provider (automations, MCP). Claude uses a
+// fixed model rather than whatever the CLI happens to list first.
 func DefaultModel(provider string) string {
 	ms := ModelsFor(provider)
 	if provider == ProviderClaude {
 		for _, m := range ms {
-			if !m.Legacy && strings.Contains(strings.ToLower(m.ID), "sonnet") {
+			if m.ID == DefaultClaudeModel {
 				return m.ID
 			}
 		}

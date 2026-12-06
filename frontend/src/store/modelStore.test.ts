@@ -58,3 +58,17 @@ describe('toggleFavoriteModel', () => {
     expect(useModelStore.getState().favoriteModelIds).toEqual(['m1', 'm3']);
   });
 });
+
+describe('clearNewChatModels', () => {
+  it('drops the new-thread picks for every provider and keeps real chats', () => {
+    useModelStore.setState({
+      modelByChat: {
+        __default__: 'claude-haiku-5-5',
+        '__default__:codex': 'gpt-5',
+        c1: 'claude-opus-5-5',
+      },
+    });
+    useModelStore.getState().clearNewChatModels();
+    expect(useModelStore.getState().modelByChat).toEqual({ c1: 'claude-opus-5-5' });
+  });
+});

@@ -62,29 +62,24 @@ func TestReportClaudeCLINewModel(t *testing.T) {
 	if !ok || m.Name != "Fable 5.3" || m.AgentKind != ProviderClaude || !reflect.DeepEqual(m.EffortLevels, []string{"low", "high"}) {
 		t.Fatalf("fable 5.3 = %+v", m)
 	}
-	if ProviderOf("claude-fable-5-3") != ProviderClaude || DefaultModel(ProviderClaude) != "claude-sonnet-5-5" {
+	if ProviderOf("claude-fable-5-3") != ProviderClaude || DefaultModel(ProviderClaude) != DefaultClaudeModel {
 		t.Fatal("new model not resolvable")
 	}
 }
 
-func TestDefaultModelIsSonnetForClaude(t *testing.T) {
+func TestDefaultModelIsOpus55ForClaude(t *testing.T) {
 	resetReported(t)
-	if got := DefaultModel(ProviderClaude); got != "claude-sonnet-5-5" {
+	if got := DefaultModel(ProviderClaude); got != "claude-opus-5-5" {
 		t.Fatalf("DefaultModel(claude) = %q", got)
 	}
 }
 
-func TestDefaultModelSkipsLegacySonnet(t *testing.T) {
+func TestDefaultModelFallsBackToFirstWhenOpus55IsGone(t *testing.T) {
 	resetReported(t)
-	ReportClaudeCLI("2.1.400", []CLIModel{
-		{Value: "default", ResolvedModel: "claude-opus-5-5"},
-		{Value: "opus", ResolvedModel: "claude-opus-5-5"},
-		{Value: "sonnet", ResolvedModel: "claude-sonnet-5-6"},
-	})
-	if m, ok := LookupModel("claude-sonnet-5-5"); !ok || !m.Legacy {
-		t.Fatalf("sonnet 5.5 = %+v, %v", m, ok)
-	}
-	if got := DefaultModel(ProviderClaude); got != "claude-sonnet-5-6" {
+	saved := ClaudeModels
+	t.Cleanup(func() { ClaudeModels = saved })
+	ClaudeModels = []ModelInfo{claudeModel("claude-sonnet-5-5", "Sonnet 5.5", false)}
+	if got := DefaultModel(ProviderClaude); got != "claude-sonnet-5-5" {
 		t.Fatalf("DefaultModel(claude) = %q", got)
 	}
 }

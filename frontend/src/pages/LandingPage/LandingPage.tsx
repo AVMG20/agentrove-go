@@ -219,6 +219,10 @@ export function LandingPage() {
     useChatStore.getState().setCurrentChat(null);
     // Drop a prior chat's split layout so it doesn't stick on landing.
     useUIStore.getState().resetWorkspace();
+    // Every new chat starts on the default model and effort; a pick made for one new chat
+    // isn't carried over to the next.
+    useModelStore.getState().clearNewChatModels();
+    useChatSettingsStore.getState().clearNewChatThinkingMode();
   });
 
   const handleFileAttach = useCallback((files: File[]) => {
