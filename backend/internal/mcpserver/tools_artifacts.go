@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"agentrove/internal/artifact"
 )
@@ -133,11 +134,16 @@ func (m *Module) listArtifacts(ctx context.Context, c *caller, args json.RawMess
 
 func (m *Module) getArtifact(ctx context.Context, c *caller, args json.RawMessage) (any, error) {
 	var a struct {
-		ArtifactID string `json:"artifact_id"`
-		Version    *int   `json:"version"`
+		ArtifactID  string `json:"artifact_id"`
+		Version     *int   `json:"version"`
+		IncludeHTML bool   `json:"include_html"`
+		Search      string `json:"search"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
+	}
+	if utf8.RuneCountInString(a.Search) > maxSearchRunes {
+		return nil, errorf("search must be at most %d characters; search for a shorter unique fragment", maxSearchRunes)
 	}
 	current, err := m.artifacts.Get(ctx, a.ArtifactID, c.userID)
 	if err != nil {
@@ -158,11 +164,68 @@ func (m *Module) getArtifact(ctx context.Context, c *caller, args json.RawMessag
 		return nil, err
 	}
 	s := m.artifactSummary(x)
-	s["html"] = x.HTML
+	s["html_length"] = utf8.RuneCountInString(x.HTML)
+	if a.IncludeHTML {
+		s["html"] = x.HTML
+	}
+	if a.Search != "" {
+		matches, count := searchHTML(x.HTML, a.Search)
+		s["matches"] = matches
+		s["match_count"] = count
+	}
 	s["current_version"] = current.Version
 	s["versions"] = versions
 	s["page_errors"] = pageErrors
 	return map[string]any{"artifact": s}, nil
+}
+
+const (
+	maxSearchMatches = 20
+	maxSearchRunes   = 500
+	snippetRunes     = 200
+)
+
+type htmlMatch struct {
+	Offset  int    `json:"offset"`
+	Snippet string `json:"snippet"`
+}
+
+// Matches are found by byte and offsets are counted in runes, so an offset
+// means the same character to the model as it does in the page text.
+func searchHTML(html, query string) ([]htmlMatch, int) {
+	out := []htmlMatch{}
+	count, runes, bytesAt, pos := 0, 0, 0, 0
+	for {
+		i := strings.Index(html[pos:], query)
+		if i < 0 {
+			break
+		}
+		start := pos + i
+		runes += utf8.RuneCountInString(html[bytesAt:start])
+		bytesAt = start
+		count++
+		if count <= maxSearchMatches {
+			out = append(out, htmlMatch{Offset: runes, Snippet: snippetAround(html, start, start+len(query))})
+		}
+		pos = start + len(query)
+	}
+	return out, count
+}
+
+// snippetAround widens the match by snippetRunes characters on each side,
+// stepping by whole runes so a snippet never ends inside a UTF-8 sequence.
+func snippetAround(html string, start, end int) string {
+	lo := start
+	for n := 0; n < snippetRunes && lo > 0; n++ {
+		_, size := utf8.DecodeLastRuneInString(html[:lo])
+		lo -= size
+	}
+	hi := end
+	for n := 0; n < snippetRunes && hi < len(html); n++ {
+		_, size := utf8.DecodeRuneInString(html[hi:])
+		hi += size
+	}
+	return html[lo:hi]
 }
 
 func (m *Module) getArtifactState(ctx context.Context, c *caller, args json.RawMessage) (any, error) {

@@ -65,7 +65,6 @@ export interface CreatePRResponse {
 export interface GeneratePRDescriptionRequest {
   title: string;
   diff: string;
-  model_id: string;
 }
 
 export interface GeneratePRDescriptionResponse {
@@ -74,7 +73,6 @@ export interface GeneratePRDescriptionResponse {
 
 export interface GenerateCommitMessageRequest {
   diff: string;
-  model_id: string;
 }
 
 export interface GenerateCommitMessageResponse {

@@ -117,7 +117,6 @@ export function InputProvider({
   const { isEnhancing, handleEnhancePrompt } = useInputEnhance({
     setMessage,
     textareaRef,
-    selectedModelId,
     messageRef,
     hasMessage,
   });

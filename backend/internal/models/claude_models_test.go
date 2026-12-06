@@ -62,8 +62,31 @@ func TestReportClaudeCLINewModel(t *testing.T) {
 	if !ok || m.Name != "Fable 5.3" || m.AgentKind != ProviderClaude || !reflect.DeepEqual(m.EffortLevels, []string{"low", "high"}) {
 		t.Fatalf("fable 5.3 = %+v", m)
 	}
-	if ProviderOf("claude-fable-5-3") != ProviderClaude || DefaultModel(ProviderClaude) != "claude-opus-5-5" {
+	if ProviderOf("claude-fable-5-3") != ProviderClaude || DefaultModel(ProviderClaude) != DefaultClaudeModel {
 		t.Fatal("new model not resolvable")
+	}
+}
+
+func TestDefaultModelIsOpus55ForClaude(t *testing.T) {
+	resetReported(t)
+	if got := DefaultModel(ProviderClaude); got != "claude-opus-5-5" {
+		t.Fatalf("DefaultModel(claude) = %q", got)
+	}
+}
+
+func TestDefaultModelFallsBackToFirstWhenOpus55IsGone(t *testing.T) {
+	resetReported(t)
+	saved := ClaudeModels
+	t.Cleanup(func() { ClaudeModels = saved })
+	ClaudeModels = []ModelInfo{claudeModel("claude-sonnet-5-5", "Sonnet 5.5", false)}
+	if got := DefaultModel(ProviderClaude); got != "claude-sonnet-5-5" {
+		t.Fatalf("DefaultModel(claude) = %q", got)
+	}
+}
+
+func TestDefaultModelKeepsFirstForOtherProviders(t *testing.T) {
+	if got := DefaultModel(ProviderAntigravity); got != "gemini-3.8-flash-high" {
+		t.Fatalf("DefaultModel(antigravity) = %q", got)
 	}
 }
 

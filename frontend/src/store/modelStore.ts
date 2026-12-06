@@ -15,6 +15,16 @@ export const useModelStore = create<ModelSelectionState>()(
           }));
         }
       },
+      // Drops the new-thread picks (__default__ and __default__:<provider>) so
+      // the next new chat starts on the default model again.
+      clearNewChatModels: () => {
+        const kept = Object.fromEntries(
+          Object.entries(get().modelByChat).filter(
+            ([key]) => key !== '__default__' && !key.startsWith('__default__:'),
+          ),
+        );
+        set({ modelByChat: kept });
+      },
       toggleFavoriteModel: (modelId: string) => {
         set((state) => {
           const exists = state.favoriteModelIds.includes(modelId);

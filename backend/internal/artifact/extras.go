@@ -55,7 +55,7 @@ func ApplyEdits(html string, edits []Edit) (string, error) {
 		}
 		switch n := strings.Count(html, e.Old); {
 		case n == 0:
-			return "", httpx.Unprocessable(fmt.Sprintf("edit %d: old_string not found (after the earlier edits); read the page with get_artifact", i+1))
+			return "", httpx.Unprocessable(fmt.Sprintf("edit %d: old_string not found (after the earlier edits); find the current text with get_artifact's search", i+1))
 		case n > 1 && !e.ReplaceAll:
 			return "", httpx.Unprocessable(fmt.Sprintf("edit %d: old_string matches %d times; add surrounding text to make it unique, or set replace_all", i+1, n))
 		}

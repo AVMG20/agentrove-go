@@ -9,6 +9,16 @@ import { queryKeys } from './queryKeys';
 const EMPTY_MODEL_MAP = new Map<string, Model>();
 const DEFAULT_MODEL_KEY = '__default__';
 
+export const DEFAULT_CLAUDE_MODEL_ID = 'claude-opus-5-5';
+
+// Claude chats start on a fixed model rather than whatever the CLI lists first. Other providers
+// (Antigravity lists Claude ids too) keep their own first model.
+const pickDefaultModelId = (models: Model[]): string | undefined =>
+  (
+    models.find((m) => m.agent_kind === 'claude' && m.model_id === DEFAULT_CLAUDE_MODEL_ID) ??
+    models.find((m) => !m.legacy)
+  )?.model_id;
+
 // One provider's models (Claude unless asked), or 'all' for name lookups
 // across providers.
 export const useModelsQuery = (
@@ -53,7 +63,7 @@ export const useModelSelection = (options?: {
     const fallback =
       initialModelId && models.some((m) => m.model_id === initialModelId)
         ? initialModelId
-        : models.find((m) => !m.legacy)?.model_id;
+        : pickDefaultModelId(models);
     if (fallback) useModelStore.getState().selectModel(chatId, fallback);
   }, [models, storedIsValid, chatId, initialModelId]);
 

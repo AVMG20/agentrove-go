@@ -5,11 +5,15 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"agentrove/internal/auth"
+	"agentrove/internal/claudecli"
 	"agentrove/internal/config"
 	"agentrove/internal/db"
 	"agentrove/internal/events"
@@ -143,6 +147,53 @@ func TestGenerateTextNeedsAClaudeAccount(t *testing.T) {
 	}
 }
 
+// Prompt enhancing runs on the title model setting, not the model the client
+// sends (the form no longer carries one).
+func TestEnhancePromptUsesTitleModel(t *testing.T) {
+	m, d := newTestModule(t)
+	withApp(m, d)
+	ps := withProfiles(t, m)
+	if _, err := d.Exec(`INSERT INTO user_settings (id, user_id, title_model_id, created_at, updated_at) VALUES ('s', ?, 'sonnet', ?, ?)`,
+		testUser, db.Now(), db.Now()); err != nil {
+		t.Fatal(err)
+	}
+	addProfile(t, ps, models.ProviderClaude, "Claude")
+	// The CLI runs as the sandbox uid, which can't reach t.TempDir's 0700 parent.
+	dir, err := os.MkdirTemp("", "helper-model-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	argsFile := filepath.Join(dir, "args")
+	bin := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' \"$@\" > '" + argsFile + "'\nprintf '{\"result\":\"better\"}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m.a.Cfg = &config.Config{StoragePath: t.TempDir(), ClaudeBinary: bin}
+	m.a.ClaudeCLI = claudecli.New(m.a.Cfg)
+
+	form := url.Values{"prompt": {"fix it"}, "model_id": {"opus"}}
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/chat/enhance-prompt", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r = r.WithContext(auth.WithUser(r.Context(), &models.User{ID: testUser}))
+	w := httptest.NewRecorder()
+	httpx.Wrap(m.enhancePrompt)(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("enhance status %d: %s", w.Code, w.Body.String())
+	}
+	got, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), "--model\nsonnet\n") {
+		t.Fatalf("CLI args = %q, want the title model", got)
+	}
+}
+
 // A thread's profile can change while it is empty; once it has messages it
 // is fixed (the client opens a new thread instead).
 func TestThreadProfileLocksOnceItHasMessages(t *testing.T) {
@@ -236,6 +287,14 @@ func TestValidateModelPerProvider(t *testing.T) {
 	in = startInput{modelID: "gpt-6-luna", thinkingMode: &maxEffort}
 	if effort, err := validateModel(&in, models.ProviderCodex); err != nil || effort != "" {
 		t.Fatalf("codex max falls back to the default: %q %v", effort, err)
+	}
+	in = startInput{modelID: "gpt-6-luna"}
+	if effort, err := validateModel(&in, models.ProviderCodex); err != nil || effort != models.DefaultEffort {
+		t.Fatalf("codex without an effort gets the default: %q %v", effort, err)
+	}
+	in = startInput{modelID: "claude-opus-5-5"}
+	if effort, err := validateModel(&in, models.ProviderClaude); err != nil || effort != models.DefaultEffort {
+		t.Fatalf("claude without an effort gets the default: %q %v", effort, err)
 	}
 	in = startInput{modelID: "claude-opus-5-5"}
 	if _, err := validateModel(&in, models.ProviderCodex); err == nil {

@@ -217,7 +217,8 @@ func (m *Module) buildTools() []*tool {
 			name: "edit_artifact", artifact: true,
 			description: "Change part of an artifact's HTML with exact find-and-replace edits, without resending the page.\n\n" +
 				"Edits apply in order, all or none. Each old_string must match the current HTML exactly once (include enough " +
-				"surrounding text to make it unique) unless replace_all is set. Optionally renames the artifact. The version " +
+				"surrounding text to make it unique) unless replace_all is set. Find each old_string with get_artifact's " +
+				"`search` rather than reading the whole page. Optionally renames the artifact. The version " +
 				"increments like update_artifact. Returns the artifact's id, url, version and visibility.",
 			schema: object(props{
 				"artifact_id": str(""),
@@ -248,11 +249,17 @@ func (m *Module) buildTools() []*tool {
 		},
 		{
 			name: "get_artifact", artifact: true,
-			description: "Get an artifact's metadata and its full HTML, by default the current version.\n\nAlso returns " +
-				"`versions` (history, newest first) and `page_errors`: script errors, failed loads and console.error " +
-				"output the user's browser hit on the current version. Check page_errors after the user has opened a " +
-				"new version. Pass `version` to read an earlier one.",
-			schema:  object(props{"artifact_id": str(""), "version": map[string]any{"type": []string{"integer", "null"}}}, "artifact_id"),
+			description: "Get an artifact's metadata, versions and page_errors for the current version, without its HTML by " +
+				"default; `html_length` gives the page's size.\n\nUse `search` to find the exact text to change before " +
+				"edit_artifact: it returns `matches` (offset and snippet of each occurrence, up to 20) and `match_count`. Pass " +
+				"`include_html` only when the whole page is really needed, since a page can be very large.\n\n" +
+				"`page_errors` lists script errors, failed loads and console.error output the user's browser hit on the " +
+				"current version. Check it after the user has opened a new version. Pass `version` to read an earlier one. " +
+				"edit_artifact always edits the current version, so use search without `version` when looking for text to edit.",
+			schema: object(props{
+				"artifact_id": str(""), "version": map[string]any{"type": []string{"integer", "null"}},
+				"include_html": boolean(), "search": str("Text to find in the page's HTML"),
+			}, "artifact_id"),
 			handler: m.getArtifact,
 		},
 		{

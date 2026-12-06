@@ -123,3 +123,15 @@ describe('initChatFromDefaults', () => {
     expect(state().permissionModeByChat.c1).toBe('plan');
   });
 });
+
+describe('clearNewChatThinkingMode', () => {
+  it('drops the new-chat effort so the next chat starts on the default, keeping real chats', () => {
+    const store = useChatSettingsStore.getState();
+    store.setThinkingMode(DEFAULT_CHAT_SETTINGS_KEY, 'max');
+    store.setThinkingMode('c1', 'low');
+    useChatSettingsStore.getState().clearNewChatThinkingMode();
+    useChatSettingsStore.getState().initChatFromDefaults('c2');
+    const { thinkingModeByChat } = useChatSettingsStore.getState();
+    expect(thinkingModeByChat).toEqual({ c1: 'low' });
+  });
+});

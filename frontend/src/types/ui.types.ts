@@ -26,6 +26,7 @@ export interface ModelSelectionState {
   modelByChat: Record<string, string>;
   favoriteModelIds: string[];
   selectModel: (chatId: string, modelId: string) => void;
+  clearNewChatModels: () => void;
   toggleFavoriteModel: (modelId: string) => void;
 }
 

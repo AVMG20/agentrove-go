@@ -10,7 +10,6 @@ import { Link } from '@/components/ui/primitives/Link/Link';
 import { Select } from '@/components/ui/primitives/Select/Select';
 import { Textarea } from '@/components/ui/primitives/Textarea/Textarea';
 import { useActiveChat } from '@/hooks/useActiveChat';
-import { useModelStore } from '@/store/modelStore';
 import { sandboxService } from '@/services/sandboxService';
 import { MAX_DIFF_LENGTH } from '@/config/constants';
 import { useGitBranchesQuery, useGitDiffQuery } from '@/hooks/queries/useSandboxQueries';
@@ -92,22 +91,12 @@ export function CreatePRDialog({ onClose }: CreatePRDialogProps) {
     setBaseBranch(detectedBase);
   }
 
-  // Resolve the model from the active git chat (modelStore is keyed per chat), not
-  // the primary chat session — in split view this dialog targets the active split pane.
-  const selectedModelId = useModelStore((s) =>
-    currentChat ? (s.modelByChat[currentChat.id] ?? '') : '',
-  );
   const createPR = useCreatePullRequestMutation();
   const generateDescription = useGeneratePRDescriptionMutation();
   const hasDiff = !!diffData?.diff;
   const diffError = diffData?.error;
-  const hasModel = !!selectedModelId.trim();
-  const canGenerate = hasDiff && hasModel && !generateDescription.isPending;
-  const generateDisabledReason = !hasModel
-    ? 'Select a model first'
-    : !hasDiff
-      ? (diffError ?? 'Commit your changes first')
-      : undefined;
+  const canGenerate = hasDiff && !generateDescription.isPending;
+  const generateDisabledReason = hasDiff ? undefined : (diffError ?? 'Commit your changes first');
   const titleInputId = 'create-pr-title';
   const bodyTextareaId = 'create-pr-description';
   const baseBranchSelectId = 'create-pr-base-branch';
@@ -123,7 +112,6 @@ export function CreatePRDialog({ onClose }: CreatePRDialogProps) {
       const result = await generateDescription.mutateAsync({
         title: title || 'Untitled PR',
         diff,
-        model_id: selectedModelId,
       });
       bodyEditedRef.current = true;
       setBody(result.description);

@@ -448,12 +448,20 @@ func (m *Module) listCollaborators(w http.ResponseWriter, r *http.Request) error
 
 // ---- AI text ----
 
-func (m *Module) generate(r *http.Request, modelID, system, prompt string) (string, error) {
+// generate runs on the user's helper model (the title model setting), not
+// the chat's model: commit and PR text don't need the expensive one.
+func (m *Module) generate(r *http.Request, system, prompt string) (string, error) {
 	gen := m.a.Hooks.GenerateText
 	if gen == nil {
 		return "", httpx.Errorf(http.StatusServiceUnavailable, "Text generation is not available")
 	}
-	out, err := gen(r.Context(), auth.UserFrom(r.Context()).ID, modelID, system, prompt)
+	ctx := r.Context()
+	userID := auth.UserFrom(ctx).ID
+	st, err := m.a.Store.GetUserSettings(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	out, err := gen(ctx, userID, st.TitleModelID, system, prompt)
 	if err != nil {
 		var he *httpx.Error
 		if errors.As(err, &he) {
@@ -471,17 +479,16 @@ func validLen(s string, lo, hi int) bool {
 
 func (m *Module) generatePRDescription(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
-		Title   string `json:"title"`
-		Diff    string `json:"diff"`
-		ModelID string `json:"model_id"`
+		Title string `json:"title"`
+		Diff  string `json:"diff"`
 	}
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
-	if !validLen(body.Title, 0, 256) || !validLen(body.Diff, 1, 200_000) || !validLen(body.ModelID, 0, 128) {
-		return httpx.Unprocessable("title ≤256, diff 1-200000 and model_id ≤128 characters")
+	if !validLen(body.Title, 0, 256) || !validLen(body.Diff, 1, 200_000) {
+		return httpx.Unprocessable("title ≤256 and diff 1-200000 characters")
 	}
-	out, err := m.generate(r, body.ModelID, prompts.GeneratePrDescriptionSystemPrompt, prompts.GeneratePrDescriptionTitlePrefix+body.Title+"\n\n"+body.Diff)
+	out, err := m.generate(r, prompts.GeneratePrDescriptionSystemPrompt, prompts.GeneratePrDescriptionTitlePrefix+body.Title+"\n\n"+body.Diff)
 	if err != nil {
 		return err
 	}
@@ -493,16 +500,15 @@ func (m *Module) generatePRDescription(w http.ResponseWriter, r *http.Request) e
 
 func (m *Module) generateCommitMessage(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
-		Diff    string `json:"diff"`
-		ModelID string `json:"model_id"`
+		Diff string `json:"diff"`
 	}
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
-	if !validLen(body.Diff, 1, 200_000) || !validLen(body.ModelID, 0, 128) {
-		return httpx.Unprocessable("diff 1-200000 and model_id ≤128 characters")
+	if !validLen(body.Diff, 1, 200_000) {
+		return httpx.Unprocessable("diff 1-200000 characters")
 	}
-	out, err := m.generate(r, body.ModelID, prompts.GenerateCommitMessageSystemPrompt, body.Diff)
+	out, err := m.generate(r, prompts.GenerateCommitMessageSystemPrompt, body.Diff)
 	if err != nil {
 		return err
 	}
