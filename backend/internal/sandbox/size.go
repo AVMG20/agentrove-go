@@ -6,7 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,26 +112,87 @@ var homeKeep = map[string]bool{
 	"projects": true,
 }
 
-// pruneHome removes the home entries outside homeKeep and keep.
+// profilesDir holds each agent profile's dir in the box home; an
+// Antigravity profile's dir has its own HOME ("home"), where that agent's
+// toolchains and caches land.
+const profilesDir = ".agentrove/profiles"
+
+// browserProfileDir is the box browser's profile (agentrove-browser).
+const browserProfileDir = ".agentrove/browser-profile"
+
+// browserCaches are the Chromium profile dirs a prune clears: caches only,
+// so cookies and logins stay. browserProfileCaches sit in each profile
+// ("Default", "Profile 1"), the others in the profile root.
+var (
+	browserCaches        = map[string]bool{"ShaderCache": true, "GrShaderCache": true, "GraphiteDawnCache": true}
+	browserProfileCaches = []string{"Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache"}
+)
+
+// pruneHome removes the home entries outside homeKeep and keep, then what
+// can be rebuilt inside the kept ~/.agentrove: each profile's own HOME
+// (pruned the same way) and the browser's caches. The box can plant
+// symlinks anywhere in its home, so all of it goes through an os.Root.
 func pruneHome(home string, keep []string) error {
-	entries, err := os.ReadDir(home)
+	root, err := os.OpenRoot(home)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	extra := map[string]bool{}
-	for _, k := range keep {
-		extra[k] = true
+	defer root.Close()
+	errs := []error{pruneDir(root, ".", keep)}
+	profiles, err := fs.ReadDir(root.FS(), profilesDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		errs = append(errs, err)
+	}
+	for _, p := range profiles {
+		if p.IsDir() {
+			errs = append(errs, pruneDir(root, path.Join(profilesDir, p.Name(), "home"), nil))
+		}
+	}
+	return errors.Join(append(errs, pruneBrowserCaches(root))...)
+}
+
+// pruneDir removes the entries of dir (under root) outside homeKeep and keep.
+func pruneDir(root *os.Root, dir string, keep []string) error {
+	entries, err := fs.ReadDir(root.FS(), dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
 	}
 	var errs []error
 	for _, e := range entries {
-		if homeKeep[e.Name()] || extra[e.Name()] {
+		if homeKeep[e.Name()] || slices.Contains(keep, e.Name()) {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(home, e.Name())); err != nil {
+		if err := root.RemoveAll(path.Join(dir, e.Name())); err != nil {
 			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func pruneBrowserCaches(root *os.Root) error {
+	entries, err := fs.ReadDir(root.FS(), browserProfileDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		name := path.Join(browserProfileDir, e.Name())
+		switch {
+		case browserCaches[e.Name()]:
+			errs = append(errs, root.RemoveAll(name))
+		case e.IsDir():
+			for _, c := range browserProfileCaches {
+				errs = append(errs, root.RemoveAll(path.Join(name, c)))
+			}
 		}
 	}
 	return errors.Join(errs...)

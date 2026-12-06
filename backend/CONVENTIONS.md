@@ -25,6 +25,9 @@ Scope changes vs Python:
   Mutations (writes via git commands, commit, push, checkout, …) and agent
   processes go through `Sandbox.Exec`/`Start`, which wake the container.
 - **Idle containers stop** after `SANDBOX_IDLE_TTL_SECONDS` (default 1800).
+  Every stop (idle or from the box panel) first empties the box's `/tmp`
+  (`DockerProvider.Stop`), so build output left there doesn't pile up in the
+  container layer.
   Anything holding a container busy for a long time (terminal, agent turn)
   must hold `sandbox.Acquire()` / the release func from `Start`/`StartPTY`.
 

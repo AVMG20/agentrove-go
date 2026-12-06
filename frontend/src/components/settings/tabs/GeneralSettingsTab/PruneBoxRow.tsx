@@ -13,11 +13,12 @@ const PRUNE_MESSAGE = (
     intro="Resets your box to nearly clean to free disk space. Projects are cloned again when you next use them; reinstall toolchains when you need them."
     removes={[
       'System packages installed with apt',
-      'Toolchains, caches and global installs in ~ (Rust, Go, npm, pip…)',
+      'Toolchains, caches and global installs in ~ and in agent accounts’ own homes (Rust, Go, npm, pip…)',
+      'The browser’s cache',
       'The files of every project cloned from git, including uncommitted, unpushed and stashed work',
     ]}
     keeps={[
-      'Configs and logins: Claude, git, SSH and your shell',
+      'Configs and logins: Claude, git, SSH, the browser and your shell',
       'Your threads and projects',
       'Projects not cloned from git',
     ]}

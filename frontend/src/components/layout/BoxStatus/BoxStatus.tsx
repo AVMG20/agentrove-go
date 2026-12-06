@@ -54,7 +54,7 @@ export function BoxStatus() {
   const note = box.busy
     ? 'Claude is working in it. You can stop it once the turn ends.'
     : isRunning
-      ? 'Stopping ends open terminals and background servers.'
+      ? 'Stopping ends open terminals and background servers, and empties /tmp.'
       : null;
 
   const stop = async (reset: boolean) => {

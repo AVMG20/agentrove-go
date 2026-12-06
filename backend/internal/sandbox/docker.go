@@ -277,13 +277,38 @@ func (d *DockerProvider) EnsureRunning(ctx context.Context, sandboxID string, op
 	return d.cli.ContainerStart(ctx, info.ID, container.StartOptions{})
 }
 
+// tmpClearTimeout bounds emptying /tmp on stop; what's left goes on the
+// next stop.
+const tmpClearTimeout = 15 * time.Second
+
+// Stop empties the box's /tmp, as a reboot would, then stops it. /tmp is
+// in the container's own layer, so build output agents leave there (Rust
+// targets, clones) would otherwise hold the disk until the box is reset.
 func (d *DockerProvider) Stop(ctx context.Context, sandboxID string) error {
+	d.clearTmp(ctx, sandboxID)
 	timeout := 10
 	err := d.cli.ContainerStop(ctx, containerName(sandboxID), container.StopOptions{Timeout: &timeout})
 	if err != nil && !errdefs.IsNotFound(err) {
 		return err
 	}
 	return nil
+}
+
+// clearTmp deletes everything in a running box's /tmp, best effort.
+func (d *DockerProvider) clearTmp(ctx context.Context, sandboxID string) {
+	if _, running, err := d.State(ctx, sandboxID); err != nil || !running {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, tmpClearTimeout)
+	defer cancel()
+	res, err := d.Exec(ctx, sandboxID, ExecRequest{Root: true, Cmd: []string{"find", "/tmp", "-xdev", "-mindepth", "1", "-delete"}})
+	if err != nil || res.ExitCode != 0 {
+		stderr := res.Stderr
+		if len(stderr) > 300 {
+			stderr = stderr[:300]
+		}
+		slog.Warn("clear box /tmp", "sandbox", sandboxID, "err", err, "exit", res.ExitCode, "stderr", stderr)
+	}
 }
 
 // instance identifies this API instance's containers.
