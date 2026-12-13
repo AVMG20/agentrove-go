@@ -80,6 +80,18 @@ func (m *Manager) box(ctx context.Context, userID string) BoxInfo {
 // Idle agent processes and open terminals end with it.
 // With reset it is removed too, so the next start gets a fresh system from
 // the current image; home and projects are kept.
+// StartBox starts the user's box now, so it is warm before the first chat.
+func (m *Manager) StartBox(ctx context.Context, userID string) error {
+	if _, ok := m.docker(); !ok {
+		return errors.New("docker is not available")
+	}
+	s, err := m.ForUser(userID)
+	if err != nil {
+		return err
+	}
+	return m.ensureRunning(ctx, s)
+}
+
 func (m *Manager) StopBox(ctx context.Context, userID string, reset bool) error {
 	return m.stopBox(ctx, userID, reset, nil)
 }

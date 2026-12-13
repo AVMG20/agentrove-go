@@ -50,21 +50,21 @@
   box-shadow: 0 0 0 1px var(--sidebar-surface, var(--theme-surface-secondary));
 }
 
-.workspace-badge {
-  @include type.type-meta(500);
-  display: flex;
-  max-width: 100%;
-  align-items: center;
-  gap: var(--space-1);
-  align-self: flex-start;
-  color: var(--theme-text-quaternary);
-
-  // pl-5 (icon 14px + gap 6px) indents the name under the title, not the icon
-  &--indented {
-    padding-left: var(--space-5);
-  }
+// Resting rows: a small neutral dot keeps titles aligned with status rows.
+.idle-dot {
+  height: var(--space-1);
+  width: var(--space-1);
+  border-radius: var(--radius-full);
+  background-color: var(--theme-border-secondary);
 }
 
-.workspace-name {
+// The thread's project, a small tag at the row's end.
+.workspace-tag {
+  @include type.type-meta;
   @include type.type-overflow;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  background-color: var(--theme-surface-hover);
+  padding: 0 var(--space-1-5);
+  color: var(--theme-text-quaternary);
 }

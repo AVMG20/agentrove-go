@@ -68,6 +68,7 @@ func (m *Module) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/disk-usage", req(m.diskUsage))
 	mux.HandleFunc("GET "+p+"/scratch", req(m.scratch))
 	mux.HandleFunc("GET "+p+"/box", req(m.box))
+	mux.HandleFunc("POST "+p+"/box/start", req(m.startBox))
 	mux.HandleFunc("POST "+p+"/box/stop", req(m.stopBox))
 	mux.HandleFunc("POST "+p+"/box/prune", req(m.pruneBox))
 	mux.HandleFunc("GET "+p+"/{workspace_id}", req(m.get))
@@ -456,6 +457,15 @@ func (m *Module) box(w http.ResponseWriter, r *http.Request) error {
 		refresh = *b
 	}
 	return httpx.OK(w, m.a.Sandboxes.Box(r.Context(), auth.UserFrom(r.Context()).ID, refresh))
+}
+
+// startBox starts the user's box now.
+func (m *Module) startBox(w http.ResponseWriter, r *http.Request) error {
+	u := auth.UserFrom(r.Context())
+	if err := m.a.Sandboxes.StartBox(r.Context(), u.ID); err != nil {
+		return err
+	}
+	return httpx.OK(w, m.a.Sandboxes.Box(r.Context(), u.ID, false))
 }
 
 // stopBox stops the user's box now; ?reset=true also discards its system

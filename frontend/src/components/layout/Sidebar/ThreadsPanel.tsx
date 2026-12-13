@@ -16,6 +16,7 @@ import {
 import toast from 'react-hot-toast';
 import { SidebarActions } from './SidebarActions';
 import { SidebarChatList } from './SidebarChatList';
+import { SidebarProjectChips } from './SidebarProjectChips';
 import { SidebarOverlays } from './SidebarOverlays';
 import { WorkingSessionsCard } from './WorkingSessionsCard';
 import { type ChatRowProps } from './SidebarChatRow';
@@ -82,10 +83,8 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
   });
 
   const hasAnyContent = pinnedChats.length > 0 || recentChats.length > 0;
-  const chatsById = useMemo(
-    () => new Map([...recentChats, ...pinnedChats].map((chat) => [chat.id, chat])),
-    [pinnedChats, recentChats],
-  );
+  const allChats = useMemo(() => [...recentChats, ...pinnedChats], [pinnedChats, recentChats]);
+  const chatsById = useMemo(() => new Map(allChats.map((chat) => [chat.id, chat])), [allChats]);
 
   const hasActiveFilters = countActiveSidebarFilters(filters) > 0;
   // Status filters OR together (any selected badge state matches); workspace ANDs with them.
@@ -202,6 +201,13 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
   return (
     <div className={styles.panel} hidden={hidden}>
       <SidebarActions onNewChat={handleNewChat} onOpenSearch={handleOpenSearch} />
+
+      <SidebarProjectChips
+        chats={allChats}
+        workspaceBadgeById={workspaceBadgeById}
+        filters={filters}
+        onChange={(next) => useUIStore.getState().setSidebarFilters(next)}
+      />
 
       <SidebarChatList
         scrollContainerRef={scrollContainerRef}

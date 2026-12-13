@@ -3,7 +3,11 @@ import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog/ConfirmDialog';
-import { useBoxQuery, useStopBoxMutation } from '@/hooks/queries/useWorkspaceQueries';
+import {
+  useBoxQuery,
+  useStartBoxMutation,
+  useStopBoxMutation,
+} from '@/hooks/queries/useWorkspaceQueries';
 import { useDropdown } from '@/hooks/useDropdown';
 import { useNow } from '@/hooks/useNow';
 import { formatIdleDuration, summarizeBox } from '@/utils/box';
@@ -19,10 +23,12 @@ const RESET_MESSAGE = (
   />
 );
 
-// "● Box running" in the sidebar footer; click for the idle countdown and stop/reset.
+// The box card in the sidebar footer: state at a glance, Start when stopped,
+// and a click for the idle countdown and stop/reset.
 export function BoxStatus() {
   const { data: box, dataUpdatedAt } = useBoxQuery();
   const stopBox = useStopBoxMutation();
+  const startBox = useStartBoxMutation();
   const now = useNow(30_000);
   const { isOpen, setIsOpen, dropdownRef } = useDropdown();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -32,7 +38,7 @@ export function BoxStatus() {
   // Every project runs in the box, so a server without Docker can't run any.
   if (!box.available) {
     return (
-      <div className={styles.status}>
+      <div className={clsx(styles.status, styles.card)}>
         <div className={clsx(styles.trigger, styles['trigger--static'])} role="status">
           <span className={clsx(styles.dot, styles['dot--unavailable'])} aria-hidden="true" />
           <span className={styles.text}>
@@ -57,6 +63,14 @@ export function BoxStatus() {
       ? 'Stopping ends open terminals and background servers, and empties /tmp.'
       : null;
 
+  const start = async () => {
+    try {
+      await startBox.mutateAsync();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to start the box');
+    }
+  };
+
   const stop = async (reset: boolean) => {
     try {
       await stopBox.mutateAsync({ reset });
@@ -68,19 +82,32 @@ export function BoxStatus() {
 
   return (
     <div ref={dropdownRef} className={styles.status}>
-      <button
-        type="button"
-        className={styles.trigger}
-        onClick={() => setIsOpen((open) => !open)}
-        aria-expanded={isOpen}
-        aria-controls={panelId}
-      >
-        <span className={clsx(styles.dot, styles[`dot--${tone}`])} aria-hidden="true" />
-        <span className={styles.text}>
-          {label}
-          {!counting && <span className={styles.detail}>{` · ${detail}`}</span>}
-        </span>
-      </button>
+      <div className={styles.card}>
+        <button
+          type="button"
+          className={styles.trigger}
+          onClick={() => setIsOpen((open) => !open)}
+          aria-expanded={isOpen}
+          aria-controls={panelId}
+        >
+          <span className={clsx(styles.dot, styles[`dot--${tone}`])} aria-hidden="true" />
+          <span className={styles.text}>
+            {label}
+            {!counting && <span className={styles.detail}>{` · ${detail}`}</span>}
+          </span>
+        </button>
+        {!isRunning && (
+          <Button
+            type="button"
+            variant="unstyled"
+            className={styles.start}
+            disabled={startBox.isPending}
+            onClick={() => void start()}
+          >
+            {startBox.isPending ? 'Starting…' : 'Start'}
+          </Button>
+        )}
+      </div>
 
       {isOpen && (
         <div id={panelId} className={styles.panel} role="dialog" aria-label="Your box">

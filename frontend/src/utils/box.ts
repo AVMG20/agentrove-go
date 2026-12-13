@@ -39,7 +39,7 @@ export interface BoxSummary {
   tone: BoxTone;
   // "Box running", "Box stopped"
   label: string;
-  // "idles in 12m", "Claude working", "starts when you chat"
+  // "idles in 12m", "Claude working", "wakes on chat"
   detail: string;
 }
 
@@ -47,7 +47,7 @@ export interface BoxSummary {
 // between polls.
 export function summarizeBox(box: BoxInfo, elapsedSeconds = 0): BoxSummary {
   if (box.state !== 'running') {
-    return { tone: 'stopped', label: 'Box stopped', detail: 'starts when you chat' };
+    return { tone: 'stopped', label: 'Box stopped', detail: 'wakes on chat' };
   }
   if (box.busy) return { tone: 'running', label: 'Box running', detail: 'Claude working' };
   // Idle stops turned off on the server.

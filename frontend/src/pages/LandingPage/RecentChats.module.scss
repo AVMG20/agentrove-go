@@ -28,62 +28,33 @@
   }
 }
 
+// Cards, two across from small screens up.
 .list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
 
-  // Desktop: one quiet card, rows split by hairlines, so the recents read as
-  // a list rather than loose lines of text.
-  @include responsive.media('desktop') {
-    border: 1px solid var(--theme-border);
-    border-radius: var(--radius-xl);
-    background-color: colors.theme-color('surface-secondary', 0.6);
-    padding: var(--space-1);
-
-    > * + * {
-      position: relative;
-
-      &::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: var(--space-3);
-        right: var(--space-3);
-        height: 1px;
-        background-color: colors.theme-color('border', 0.7);
-        pointer-events: none;
-      }
-    }
-
-    // The fill of a hovered row replaces the hairlines on either side of it.
-    > :hover::before,
-    > :hover + *::before {
-      opacity: 0;
-    }
+  @include responsive.media('sm-up') {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.row {
+.card {
   @include anim.transition-colors;
   display: flex;
-  align-items: center;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
   gap: var(--space-2-5);
-  width: 100%;
-  padding: var(--space-2) var(--space-2-5);
-  border-radius: var(--radius-lg);
-  border: 1px solid transparent;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-xl);
+  background-color: colors.theme-color('surface-secondary', 0.6);
+  padding: var(--space-3) var(--space-3-5);
   text-align: left;
 
   @include responsive.hover {
-    background-color: var(--theme-surface-hover);
-    border-color: colors.theme-color('border', 0.5);
-  }
-
-  @include responsive.media('desktop') {
-    gap: var(--space-3);
-    padding: var(--space-2-5) var(--space-3);
-    border: none;
-    border-radius: var(--radius-lg);
+    border-color: var(--theme-border-secondary);
+    background-color: var(--theme-surface-secondary);
   }
 }
 
@@ -125,28 +96,43 @@
   line-height: 1;
 }
 
-.text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-  min-width: 0;
-  flex: 1;
-}
-
+// Two lines, so long titles still read; short ones keep the card height.
 .title {
   @include type.type-default(500);
-  @include type.type-overflow;
+  display: -webkit-box;
+  min-height: calc(2 * 1lh);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--theme-text-primary);
 }
 
 .meta {
   @include type.type-meta;
-  @include type.type-overflow;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--theme-text-tertiary);
 }
 
+.project {
+  @include type.type-overflow;
+  flex-shrink: 1;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--theme-surface-hover);
+  padding: 0 var(--space-1-5);
+  color: var(--theme-text-secondary);
+}
+
+.model {
+  @include type.type-overflow;
+  min-width: 0;
+}
+
 .time {
-  @include type.type-meta;
-  color: var(--theme-text-quaternary);
+  margin-left: auto;
   flex-shrink: 0;
+  color: var(--theme-text-quaternary);
 }

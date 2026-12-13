@@ -16,7 +16,8 @@ interface SidebarRowProps {
   leading?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
-  timestamp: string;
+  // Right-aligned meta (the project tag); hover swaps it for the row actions.
+  trailing?: ReactNode;
   dropdownLabel: string;
   onDropdownClick: (e: MouseEvent<HTMLButtonElement>) => void;
   // One-click action beside the options button, shown on hover (e.g. Archive).
@@ -35,7 +36,7 @@ export function SidebarRow({
   leading,
   title,
   subtitle,
-  timestamp,
+  trailing,
   dropdownLabel,
   onDropdownClick,
   hoverAction,
@@ -59,10 +60,11 @@ export function SidebarRow({
         isActive && stateClasses.ACTIVE,
         (isRevealed || isActive) && styles['row--revealed'],
         onRowClick && styles['row--clickable'],
+        trailing != null && styles['row--trailing'],
         isWorking && styles['row--working'],
       )}
     >
-      {/* Pad for timestamp/dropdown so long titles truncate before them. */}
+      {/* Pad for the row actions so long titles truncate before them. */}
       <div className={styles['title-col']}>
         <div className={styles['title-row']}>
           {leading}
@@ -71,8 +73,8 @@ export function SidebarRow({
         {subtitle}
       </div>
 
-      {/* Timestamp; hides on hover for the dropdown. Status is on the leading icon. */}
-      <span className={styles.timestamp}>{timestamp}</span>
+      {/* Hides on hover for the row actions. Status is on the leading icon. */}
+      {trailing != null && <span className={styles.trailing}>{trailing}</span>}
 
       {hoverAction && (
         <Button

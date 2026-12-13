@@ -4,11 +4,8 @@ import { AsciiSpinner } from '@/components/ui/AsciiSpinner/AsciiSpinner';
 import { ChatStatusDot } from '@/components/ui/ChatStatusDot/ChatStatusDot';
 import { chatStatusTone, CHAT_STATUS_LABEL } from '@/utils/message';
 import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
-import { ProviderIcon } from '@/components/ui/icons/ProviderIcon';
-import { useChatAgentKind } from '@/hooks/useChatAgentKind';
 import clsx from 'clsx';
 import { stripMarkdownTitle } from '@/utils/format';
-import { getRelativeTime } from '@/utils/date';
 import type { Chat } from '@/types/chat.types';
 import type { WorkspaceBadge } from '@/hooks/queries/useSidebarChatLists';
 import { SidebarRow, SidebarRowTitle } from './SidebarRow';
@@ -54,13 +51,11 @@ export const SidebarChatItem = memo(function SidebarChatItem({
   }, [isActive]);
   // The open chat is being read — no unread signal for it
   const isUnread = !isActive && chat.unread;
-  const agentKind = useChatAgentKind(chat.id, chat.session_agent_kind, chat.provider);
   const isAutomationRun = !!chat.automation_id;
-  // A bolt marks automation runs in the provider icon's place.
+  // A bolt marks automation runs; other rows rest on a quiet dot, so only
+  // threads that need a look stand out.
   const anchorIcon = isAutomationRun ? (
     <Zap aria-hidden className={clsx(styles['provider-icon'], styles['automation-icon'])} />
-  ) : agentKind ? (
-    <ProviderIcon provider={agentKind} className={styles['provider-icon']} />
   ) : null;
   // Persistent status on the leading icon (visible even on hover), mirroring the
   // sidebar precedence. Running swaps the icon for the accent spinner so live
@@ -73,18 +68,16 @@ export const SidebarChatItem = memo(function SidebarChatItem({
   });
   const isRunning = status === 'running';
   const statusLabel = status ? CHAT_STATUS_LABEL[status] : null;
-  // Mirrors the leading-slot render below — the workspace line indents to stay flush with the title
-  const hasLeadingSlot = anchorIcon != null || status != null;
   const statusSlot = isRunning ? (
     <span className={styles['status-slot']}>
       <AsciiSpinner className={styles['running-spinner']} />
     </span>
-  ) : hasLeadingSlot ? (
+  ) : (
     // The status dot sits on the icon corner (or centers when there's no
     // provider icon to anchor it).
     <span className={styles['status-slot']}>
       {anchorIcon}
-      {status && (
+      {status ? (
         <ChatStatusDot
           tone={status}
           // Corner-overlay only when there's an icon to anchor to; otherwise
@@ -92,9 +85,11 @@ export const SidebarChatItem = memo(function SidebarChatItem({
           className={clsx(anchorIcon && styles['status-corner'])}
           ringClassName={styles['status-ring']}
         />
+      ) : (
+        !anchorIcon && <span aria-hidden className={styles['idle-dot']} />
       )}
     </span>
-  ) : null;
+  );
   const restingTooltip = [statusLabel, isAutomationRun && 'Started by an automation']
     .filter(Boolean)
     .join(' · ');
@@ -141,19 +136,9 @@ export const SidebarChatItem = memo(function SidebarChatItem({
           />
         </FloatingTooltip>
       }
-      subtitle={
-        workspaceBadge && (
-          <span
-            className={clsx(
-              styles['workspace-badge'],
-              hasLeadingSlot && styles['workspace-badge--indented'],
-            )}
-          >
-            <span className={styles['workspace-name']}>{workspaceBadge.name}</span>
-          </span>
-        )
+      trailing={
+        workspaceBadge && <span className={styles['workspace-tag']}>{workspaceBadge.name}</span>
       }
-      timestamp={getRelativeTime(chat.updated_at)}
       dropdownLabel="Chat options"
       onDropdownClick={(e) => onDropdownClick(e, chat)}
       onContextMenu={onMenuAt && ((point) => onMenuAt(point, chat))}

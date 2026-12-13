@@ -79,8 +79,8 @@
   cursor: pointer;
 }
 
-// Right padding reserves room for the timestamp/dropdown so long titles truncate
-// before reaching them.
+// Right padding reserves room for the row actions so long titles truncate
+// before reaching them; a trailing tag takes that room instead.
 .title-col {
   display: flex;
   min-width: 0;
@@ -122,14 +122,19 @@
   }
 }
 
-.timestamp {
-  @include type.type-meta;
-  position: absolute;
-  right: var(--space-2);
+.row--trailing .title-col {
+  padding-right: 0;
+}
+
+// In flow, so the title truncates against it; at least as wide as the row
+// actions it gives way to on hover.
+.trailing {
   display: flex;
+  min-width: var(--space-10);
+  max-width: 45%;
+  flex-shrink: 0;
   align-items: center;
-  font-variant-numeric: tabular-nums;
-  color: var(--theme-text-quaternary);
+  justify-content: flex-end;
   transition: opacity var(--duration-fast);
 }
 
@@ -178,7 +183,7 @@
 }
 
 // Row actions: hover, keyboard focus, the active row and an open menu swap the
-// timestamp for the options button. Children opt into the same swap with
+// trailing tag for the options button. Children opt into the same swap with
 // data-reveal="hover" (shown only then) or data-reveal="rest" (hidden then).
 // Pure CSS, so hovering never re-renders the list.
 .row [data-reveal='hover'] {
@@ -186,7 +191,7 @@
 }
 
 @mixin revealed {
-  .timestamp {
+  .trailing {
     opacity: 0;
   }
 
@@ -222,7 +227,7 @@
   }
 }
 
-// Touch has no hover. Rows are finger-height list cells: the timestamp stays
+// Touch has no hover. Rows are finger-height list cells: the project tag stays
 // at rest, a long press opens the options as a sheet, and only the open
 // thread keeps its options button (an obvious way in where it matters most).
 @include responsive.media('touch') {
@@ -248,10 +253,6 @@
     padding-right: var(--space-8);
   }
 
-  .timestamp {
-    right: var(--space-2-5);
-  }
-
   .dropdown-btn {
     right: 0;
     height: var(--touch-target, var(--space-11));
@@ -263,7 +264,7 @@
   }
 
   .row--revealed {
-    .timestamp {
+    .trailing {
       opacity: 0;
     }
 
@@ -272,11 +273,11 @@
     }
   }
 
-  .row:focus-within .timestamp {
+  .row:focus-within .trailing {
     opacity: 1;
   }
 
-  .row--revealed:focus-within .timestamp {
+  .row--revealed:focus-within .trailing {
     opacity: 0;
   }
 
