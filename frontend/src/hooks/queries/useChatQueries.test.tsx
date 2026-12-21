@@ -38,6 +38,7 @@ function chat(id: string, overrides: Partial<Chat> = {}): Chat {
     workspace_id: 'ws1',
     sandbox_id: 's1',
     no_project: false,
+    sandboxed: false,
     created_at: ago(100),
     updated_at: ago(1),
     pinned_at: null,

@@ -2,6 +2,8 @@ import type { Chat } from '@/types/chat.types';
 import type { WorkspaceBadge } from '@/hooks/queries/useSidebarChatLists';
 import { SidebarChatItem } from './SidebarChatItem';
 
+const SANDBOXED_BADGE: WorkspaceBadge = { name: 'Sandboxed' };
+
 // Bundle row handlers/state so pinned and recent sections forward one object.
 export interface ChatRowProps {
   selectedChatId: string | null;
@@ -56,7 +58,13 @@ export function SidebarChatRow({ chat, rowProps, hideWorkspace = false }: Sideba
       isChatStreaming={streamingChatIdSet.has(chat.id)}
       isChatBlocked={blockedChatIdSet.has(chat.id)}
       isChatCompleted={completedChatIdSet.has(chat.id)}
-      workspaceBadge={hideWorkspace ? undefined : workspaceBadgeById.get(chat.workspace_id)}
+      workspaceBadge={
+        hideWorkspace
+          ? undefined
+          : chat.sandboxed
+            ? SANDBOXED_BADGE
+            : workspaceBadgeById.get(chat.workspace_id)
+      }
       onSelect={onChatSelect}
       onOpenInSplit={onOpenInSplit}
       canOpenInSplit={canOpenChatInSplit(chat.id)}

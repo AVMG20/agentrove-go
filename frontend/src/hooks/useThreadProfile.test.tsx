@@ -29,6 +29,7 @@ const chat = (over: Partial<Chat> = {}): Chat => ({
   workspace_id: 'ws1',
   sandbox_id: 'sb1',
   no_project: false,
+  sandboxed: false,
   created_at: '',
   updated_at: '',
   pinned_at: null,

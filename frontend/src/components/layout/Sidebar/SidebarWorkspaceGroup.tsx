@@ -1,9 +1,10 @@
 import type { MouseEvent, ReactNode } from 'react';
 import clsx from 'clsx';
-import { ChevronRight, MoreHorizontal, Plus } from 'lucide-react';
+import { ChevronRight, MoreHorizontal, Plus, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { useUIStore } from '@/store/uiStore';
 import { isCoarsePointer } from '@/utils/device';
+import { SANDBOXED_SELECTION } from '@/utils/sandboxedThread';
 import { useRowContextMenu } from './useRowContextMenu';
 import { folderColorClass, folderIcon } from './folderAppearance';
 import type { FolderDragProps } from './useFolderDrag';
@@ -18,6 +19,9 @@ interface SidebarWorkspaceGroupProps {
   // Threads without a project: new threads start without one too, and the
   // scratch workspace has no project menu.
   noProject?: boolean;
+  // All sandboxed threads: new threads start sandboxed, and there's no
+  // project menu (each thread's box goes away with it).
+  sandboxed?: boolean;
   onNewThread: (e: MouseEvent, workspaceId: string | null) => void;
   onOpenMenu: (e: MouseEvent<HTMLButtonElement>, workspaceId: string) => void;
   // Right-click / long-press on the header.
@@ -35,6 +39,7 @@ export function SidebarWorkspaceGroup({
   icon,
   color,
   noProject = false,
+  sandboxed = false,
   onNewThread,
   onOpenMenu,
   onMenuAt,
@@ -43,12 +48,13 @@ export function SidebarWorkspaceGroup({
 }: SidebarWorkspaceGroupProps) {
   const collapseKey = `workspace:${workspaceId}`;
   const collapsed = useUIStore((state) => state.sidebarCollapsed.includes(collapseKey));
-  const FolderIcon = folderIcon(icon);
+  const FolderIcon = sandboxed ? ShieldCheck : folderIcon(icon);
+  const hasMenu = !noProject && !sandboxed;
   // A finger's press-and-hold is the options menu and its drag is the list
   // scrolling, so touch screens reorder from the menu instead (Move up/down).
   const drag = isCoarsePointer() ? undefined : dragProps;
   const contextMenu = useRowContextMenu(
-    onMenuAt && !noProject ? (point) => onMenuAt(point, workspaceId) : undefined,
+    onMenuAt && hasMenu ? (point) => onMenuAt(point, workspaceId) : undefined,
   );
 
   return (
@@ -98,13 +104,21 @@ export function SidebarWorkspaceGroup({
             variant="unstyled"
             type="button"
             data-row-action
-            onClick={(e) => onNewThread(e, noProject ? null : workspaceId)}
+            onClick={(e) =>
+              onNewThread(e, sandboxed ? SANDBOXED_SELECTION : noProject ? null : workspaceId)
+            }
             className={styles.action}
-            aria-label={noProject ? 'New thread without a project' : `New thread in ${name}`}
+            aria-label={
+              sandboxed
+                ? 'New sandboxed thread'
+                : noProject
+                  ? 'New thread without a project'
+                  : `New thread in ${name}`
+            }
           >
             <Plus className={styles['action-icon']} />
           </Button>
-          {!noProject && (
+          {hasMenu && (
             <Button
               variant="unstyled"
               type="button"

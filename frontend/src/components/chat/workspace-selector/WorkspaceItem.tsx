@@ -1,4 +1,4 @@
-import { GitBranch, Box, Check, MessageSquare } from 'lucide-react';
+import { GitBranch, Box, Check, MessageSquare, ShieldCheck } from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import type { Workspace } from '@/types/workspace.types';
@@ -47,6 +47,37 @@ export function NoProjectItem({
         </div>
         <div className={styles['meta-row']}>
           <span>Just chat</span>
+        </div>
+      </div>
+    </Button>
+  );
+}
+
+export function SandboxedItem({
+  isSelected,
+  repo,
+  onSelect,
+}: {
+  isSelected: boolean;
+  repo: string;
+  onSelect: () => void;
+}) {
+  return (
+    <Button
+      variant="unstyled"
+      type="button"
+      onClick={onSelect}
+      aria-pressed={isSelected}
+      className={clsx(styles.item, styles[isSelected ? 'item--selected' : 'item--unselected'])}
+    >
+      <ShieldCheck className={styles['source-icon']} aria-hidden="true" />
+      <div className={styles.content}>
+        <div className={styles['name-row']}>
+          <span className={styles.name}>Sandboxed</span>
+          {isSelected && <Check className={styles['selected-icon']} aria-hidden="true" />}
+        </div>
+        <div className={styles['meta-row']}>
+          <span>{isSelected && repo ? repo : 'A box of its own, sees only its own files'}</span>
         </div>
       </div>
     </Button>

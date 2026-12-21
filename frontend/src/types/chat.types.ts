@@ -91,6 +91,9 @@ export interface Chat {
   sandbox_id: string;
   // Started without a project: runs in the hidden scratch workspace.
   no_project: boolean;
+  // Runs in a box of its own that sees only its own files (no user env,
+  // GitHub token or other projects).
+  sandboxed: boolean;
   created_at: string;
   updated_at: string;
   context_token_usage?: number;
@@ -219,6 +222,11 @@ export interface CreateChatRequest {
   worktree_chat_id?: string;
   // The provider profile; omitted = the user's default.
   profile_id?: string;
+  // A box of its own (workspace_id is ignored), empty or cloned from git_url.
+  sandboxed?: boolean;
+  git_url?: string;
+  // Used for this one clone only; not stored.
+  git_token?: string;
 }
 
 export interface UpdateChatRequest {

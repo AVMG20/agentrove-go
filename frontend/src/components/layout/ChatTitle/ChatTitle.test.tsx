@@ -13,7 +13,9 @@ const { mutateAsync, mobile } = vi.hoisted(() => ({
 
 vi.mock('@/hooks/queries/useChatQueries', () => ({
   useChatQuery: (chatId: string | undefined) => ({
-    data: chatId ? { id: chatId, title: '**Fix** the login bug' } : undefined,
+    data: chatId
+      ? { id: chatId, title: '**Fix** the login bug', sandboxed: chatId === 'sb' }
+      : undefined,
   }),
   useUpdateChatMutation: () => ({ mutateAsync }),
 }));
@@ -42,6 +44,23 @@ describe('ChatTitle', () => {
     expect(button.textContent).toContain('Fix the login bug');
     fireEvent.click(button);
     expect(useUIStore.getState().sessionSheetOpen).toBe(true);
+  });
+
+  it('marks a sandboxed thread', () => {
+    mobile.value = false;
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/chat/c1']}>
+        <ChatTitle />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('Sandboxed')).toBeNull();
+    unmount();
+    render(
+      <MemoryRouter initialEntries={['/chat/sb']}>
+        <ChatTitle />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Sandboxed')).toBeTruthy();
   });
 
   it('renames in place on double click on desktop', () => {

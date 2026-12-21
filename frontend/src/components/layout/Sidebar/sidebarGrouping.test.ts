@@ -12,6 +12,7 @@ function chat(id: string, updatedAt: Date, over: Partial<Chat> = {}): Chat {
     workspace_id: 'workspace',
     sandbox_id: 'sandbox',
     no_project: false,
+    sandboxed: false,
     created_at: updatedAt.toISOString(),
     updated_at: updatedAt.toISOString(),
     pinned_at: null,
@@ -134,6 +135,25 @@ describe('buildRecentChatSections workspace grouping', () => {
       completedChatIds: new Set(),
     });
     expect(sections.map(({ label }) => label)).toEqual(['No project']);
+  });
+
+  it('puts every sandboxed thread in one "Sandboxed" folder', () => {
+    const sections = buildRecentChatSections({
+      groupBy: 'workspace',
+      visibleRecentChats: [
+        chat('s1', DAY, { workspace_id: 'box-1', sandboxed: true }),
+        chat('a', DAY, { workspace_id: 'ws-a' }),
+        chat('s2', DAY, { workspace_id: 'box-2', sandboxed: true }),
+      ],
+      workspaceBadgeById: new Map([['ws-a', { name: 'A' }]]),
+      blockedChatIdSet: new Set(),
+      streamingChatIdSet: new Set(),
+      completedChatIds: new Set(),
+    });
+    expect(sections.map(({ label, chats }) => [label, chats.map(({ id }) => id)])).toEqual([
+      ['Sandboxed', ['s1', 's2']],
+      ['A', ['a']],
+    ]);
   });
 
   it('follows the saved folder order, new folders first by recency, threads by recency', () => {

@@ -15,6 +15,7 @@ const chat = (id: string, title: string): Chat => ({
   workspace_id: 'ws',
   sandbox_id: 's',
   no_project: false,
+  sandboxed: false,
   created_at: '2026-11-04T00:00:00Z',
   updated_at: '2026-11-04T00:00:00Z',
   pinned_at: null,
