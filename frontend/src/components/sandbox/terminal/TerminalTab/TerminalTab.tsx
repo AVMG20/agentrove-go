@@ -20,6 +20,8 @@ export interface TerminalTabProps {
   terminalId?: string;
   // Workspace-relative shell start dir (the chat's worktree); root when unset.
   cwd?: string;
+  // Sent on connect so the box points claude, codex and agy at this account.
+  profileId?: string;
   shouldClose?: boolean;
   onClosed?: () => void;
 }
@@ -44,6 +46,7 @@ export function TerminalTab({
   sandboxId,
   terminalId,
   cwd,
+  profileId,
   shouldClose = false,
   onClosed,
 }: TerminalTabProps) {
@@ -114,6 +117,7 @@ export function TerminalTab({
     const params = new URLSearchParams();
     if (terminalId) params.set('terminalId', terminalId);
     if (cwd) params.set('cwd', cwd);
+    if (profileId) params.set('profile_id', profileId);
     const query = params.toString();
     const wsUrl = `${WS_BASE_URL}/${sandboxId}/terminal${query ? `?${query}` : ''}`;
 
@@ -305,7 +309,17 @@ export function TerminalTab({
       teardown?.();
       setSessionState('idle');
     };
-  }, [sandboxId, terminalId, cwd, isReady, connectAttempt, fitTerminal, terminalRef, resetWsRefs]);
+  }, [
+    sandboxId,
+    terminalId,
+    cwd,
+    profileId,
+    isReady,
+    connectAttempt,
+    fitTerminal,
+    terminalRef,
+    resetWsRefs,
+  ]);
 
   useEffect(() => {
     if (!shouldClose || isClosingRef.current) {

@@ -11,6 +11,8 @@ export interface ContainerProps {
   /** Persist key (chat id or landing scope). Without it tabs reset every mount. */
   storageScope?: string;
   worktreeCwd?: string;
+  // Account the terminal's claude, codex and agy run on (the thread's).
+  profileId?: string;
   isVisible: boolean;
   panelKey: string;
 }
@@ -55,6 +57,7 @@ export function Container({
   sandboxId,
   storageScope,
   worktreeCwd,
+  profileId,
   isVisible,
   panelKey,
 }: ContainerProps) {
@@ -193,6 +196,7 @@ export function Container({
               sandboxId={sandboxId}
               terminalId={terminal.id}
               cwd={worktreeCwd}
+              profileId={profileId}
               shouldClose={closingTerminalIds.has(terminal.id)}
               onClosed={() => finalizeCloseTerminal(terminal.id)}
             />

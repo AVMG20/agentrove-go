@@ -408,6 +408,7 @@ export function LandingPage() {
               <TerminalContainer
                 sandboxId={selectedSandboxId}
                 storageScope={selectedSandboxId ? `landing-${selectedSandboxId}` : undefined}
+                profileId={landingProfile?.id}
                 isVisible={isVisible}
                 panelKey={`tile-${tileId}`}
               />

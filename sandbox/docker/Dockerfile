@@ -113,6 +113,10 @@ RUN printf '%s\n' '[ -x /opt/agentrove/claude-cli/current/claude ] && PATH="/opt
 # /opt/agentrove/agy-cli, which turns, sign-ins and the terminal run as agy.
 RUN printf '%s\n' '[ -x /opt/agentrove/agy-cli/current/agy ] && PATH="/opt/agentrove/agy-cli/current:$PATH"' \
         > /etc/profile.d/agentrove-agy.sh
+# A terminal opened from a thread runs claude, codex and agy on that thread's
+# account: the API writes its env to ~/.agentrove/terminal/<provider>.sh when
+# the terminal connects (backend/internal/sandboxapi/terminal_profile.go).
+COPY --chmod=644 sandbox/docker/agentrove-terminal.sh /etc/profile.d/agentrove-terminal.sh
 
 USER user
 WORKDIR /home/user/projects
