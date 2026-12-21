@@ -29,6 +29,12 @@ func (m *Module) exportDir(chatID string) string {
 	return filepath.Join(m.a.Cfg.StoragePath, "exports", chatID)
 }
 
+// exportURL is the downloadExport route for a file; the frontend matches it
+// to download through the API client.
+func (m *Module) exportURL(chatID, name string) string {
+	return m.a.Cfg.APIPrefix + "/chat/chats/" + chatID + "/exports/" + name
+}
+
 // runExport writes the thread's transcript (and, on Claude, the CLI's own
 // session file) and answers with links to download them.
 func (t *turn) runExport() error {
@@ -47,10 +53,9 @@ func (t *turn) runExport() error {
 	if err := os.WriteFile(filepath.Join(dir, transcript), renderTranscript(chat, msgs), 0o644); err != nil {
 		return err
 	}
-	base := t.m.a.Cfg.APIPrefix + "/chats/" + chat.ID + "/exports/"
-	reply := fmt.Sprintf("Exported this thread (%d messages).\n\n- [%s](%s%s): the conversation as Markdown\n", len(msgs), transcript, base, transcript)
+	reply := fmt.Sprintf("Exported this thread (%d messages).\n\n- [%s](%s): the conversation as Markdown\n", len(msgs), transcript, t.m.exportURL(chat.ID, transcript))
 	if raw := stamp + ".jsonl"; t.copySessionFile(filepath.Join(dir, raw)) {
-		reply += fmt.Sprintf("- [%s](%s%s): the raw Claude Code session\n", raw, base, raw)
+		reply += fmt.Sprintf("- [%s](%s): the raw Claude Code session\n", raw, t.m.exportURL(chat.ID, raw))
 	}
 	t.emit("assistant_text", map[string]any{"text": reply})
 	return nil

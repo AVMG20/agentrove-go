@@ -41,7 +41,7 @@ type ImageProps = ImgHTMLAttributes<HTMLImageElement>;
 
 // Exports are served by the API, which wants the bearer token a plain link
 // can't send, so they download through the API client instead.
-const EXPORT_HREF = /^\/api\/v1\/chats\/[^/]+\/exports\/([^/?#]+)$/;
+const EXPORT_HREF = /^\/api\/v1\/chat\/chats\/[^/]+\/exports\/([^/?#]+)$/;
 
 async function downloadExport(href: string, fileName: string) {
   const blob = await apiClient.getBlob(toApiEndpoint(href));

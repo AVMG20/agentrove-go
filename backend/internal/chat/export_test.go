@@ -2,10 +2,15 @@ package chat
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"agentrove/internal/app"
+	"agentrove/internal/auth"
+	"agentrove/internal/config"
 	"agentrove/internal/db"
 	"agentrove/internal/models"
 )
@@ -67,5 +72,16 @@ func TestExportNamesStayInsideTheExportDir(t *testing.T) {
 		if exportNameRE.MatchString(name) != ok {
 			t.Errorf("%q: got %v, want %v", name, !ok, ok)
 		}
+	}
+}
+
+func TestExportLinksHitTheDownloadRoute(t *testing.T) {
+	m, _ := newTestModule(t)
+	m.a = &app.App{Cfg: &config.Config{APIPrefix: "/api/v1"}, Auth: &auth.Service{}}
+	mux := http.NewServeMux()
+	m.Routes(mux)
+	_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, m.exportURL(testChat, "20261221-101500.md"), nil))
+	if pattern != "GET /api/v1/chat/chats/{chat_id}/exports/{name}" {
+		t.Fatalf("export link routes to %q", pattern)
 	}
 }

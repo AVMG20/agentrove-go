@@ -31,11 +31,11 @@ describe('MarkDown export links', () => {
     URL.createObjectURL = vi.fn(() => 'blob:x');
     URL.revokeObjectURL = vi.fn();
     const { getByText } = render(
-      <MarkDown content="[t.md](/api/v1/chats/c1/exports/20261221-101500.md)" />,
+      <MarkDown content="[t.md](/api/v1/chat/chats/c1/exports/20261221-101500.md)" />,
     );
     fireEvent.click(getByText('t.md'));
     await waitFor(() =>
-      expect(getBlob).toHaveBeenCalledWith('/chats/c1/exports/20261221-101500.md'),
+      expect(getBlob).toHaveBeenCalledWith('/chat/chats/c1/exports/20261221-101500.md'),
     );
   });
 });
