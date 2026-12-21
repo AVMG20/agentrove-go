@@ -30,14 +30,16 @@ func claudeModel(id, name string, legacy bool) ModelInfo {
 // model shows up without a release; this list covers the time before any CLI
 // has reported and keeps older models selectable.
 var ClaudeModels = []ModelInfo{
-	claudeModel("claude-opus-5-5", "Opus 5.5", false),
+	claudeModel("claude-opus-5-6", "Opus 5.6", false),
 	claudeModel("claude-fable-5-2", "Fable 5.2", false),
-	claudeModel("claude-sonnet-5-5", "Sonnet 5.5", false),
+	claudeModel("claude-sonnet-5-6", "Sonnet 5.6", false),
 	claudeModel("claude-haiku-5-5", "Haiku 5.5", false),
 	claudeModel("opus", "Opus (latest)", false),
 	claudeModel("sonnet", "Sonnet (latest)", false),
 	claudeModel("haiku", "Haiku (latest)", false),
 	claudeModel("fable", "Fable (latest)", false),
+	claudeModel("claude-opus-5-5", "Opus 5.5", true),
+	claudeModel("claude-sonnet-5-5", "Sonnet 5.5", true),
 	claudeModel("claude-opus-5", "Opus 5", true),
 	claudeModel("claude-fable-5-1", "Fable 5.1", true),
 	claudeModel("claude-fable-5", "Fable 5", true),
