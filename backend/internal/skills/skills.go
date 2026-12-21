@@ -60,10 +60,19 @@ var (
 	ErrConflict = errors.New("conflict")
 )
 
-// ClaudeConfigDir is the host path of the per-user Claude config dir, seen
-// in the box as /home/user/claude (CLAUDE_CONFIG_DIR).
+// ClaudeConfigDir is the host path of the box's Claude config dir, seen in
+// the box as /home/user/claude (CLAUDE_CONFIG_DIR).
 func ClaudeConfigDir(cfg *config.Config, ws *models.Workspace) string {
-	return filepath.Join(cfg.AgentHomeDir(ws.UserID), "claude")
+	return filepath.Join(boxHome(cfg, ws), "claude")
+}
+
+// boxHome is the host dir mounted as the workspace's box HOME: a sandboxed
+// thread's own, else the user's.
+func boxHome(cfg *config.Config, ws *models.Workspace) string {
+	if ws.IsSandboxed() {
+		return cfg.SandboxHomeDir(ws.SandboxID)
+	}
+	return cfg.AgentHomeDir(ws.UserID)
 }
 
 // skillRoot locates a directory of skills in a way that is safe against the
@@ -167,13 +176,13 @@ func NewService(cfg *config.Config, ws *models.Workspace) *Service {
 		// Workspace skills: anchor at the (non-swappable) projects mount, pin
 		// the project dir to defeat a project-dir symlink swap, then .claude/skills.
 		{anchor: filepath.Dir(ws.WorkspacePath), pin: filepath.Base(ws.WorkspacePath), rel: filepath.Join(".claude", "skills"), scope: ScopeProject},
-		userRoot(cfg, ws.UserID),
+		{anchor: boxHome(cfg, ws), rel: "claude/skills", scope: ScopeUser},
 	}
 	containerClaude := ""
 	if ws.SandboxProvider == sandbox.KindDocker {
 		containerClaude = sandbox.ContainerClaudeDir
 	}
-	paths = append(paths, pluginSkillPaths(cfg.AgentHomeDir(ws.UserID), claudeDir, containerClaude)...)
+	paths = append(paths, pluginSkillPaths(boxHome(cfg, ws), claudeDir, containerClaude)...)
 	return &Service{paths: paths}
 }
 

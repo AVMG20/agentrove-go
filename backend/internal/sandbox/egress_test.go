@@ -544,31 +544,35 @@ func TestIsBoxAddr(t *testing.T) {
 	}
 	boxIP := mustAddr(f.ips[name]["boxid"])
 	apiIP := mustAddr(f.ips[name][apiID])
-	t.Cleanup(func() { boxAddrCache.Delete(boxAddrKey{d, netUser}); boxAddrCache.Delete(boxAddrKey{d, "other"}) })
+	box := BoxID(netUser)
+	t.Cleanup(func() {
+		boxAddrCache.Delete(boxAddrKey{d, netUser, box})
+		boxAddrCache.Delete(boxAddrKey{d, "other", box})
+	})
 
-	if !d.IsBoxAddr(ctx, netUser, boxIP) || !d.IsBoxAddr(ctx, netUser, netip.AddrFrom16(boxIP.As16())) {
+	if !d.IsBoxAddr(ctx, netUser, box, boxIP) || !d.IsBoxAddr(ctx, netUser, box, netip.AddrFrom16(boxIP.As16())) {
 		t.Fatal("box address not recognised")
 	}
 	for _, ip := range []netip.Addr{apiIP, mustAddr("8.8.8.8"), {}} {
-		if d.IsBoxAddr(ctx, netUser, ip) {
+		if d.IsBoxAddr(ctx, netUser, box, ip) {
 			t.Errorf("%v taken for the box", ip)
 		}
 	}
-	if d.IsBoxAddr(ctx, "other", boxIP) {
+	if d.IsBoxAddr(ctx, "other", box, boxIP) {
 		t.Fatal("another user's box address accepted")
 	}
 	// The box restarts with a new address: a miss refreshes the cache.
 	f.ips[name]["boxid"] = "172.20.0.9"
-	v, _ := boxAddrCache.Load(boxAddrKey{d, netUser})
+	v, _ := boxAddrCache.Load(boxAddrKey{d, netUser, box})
 	v.(*boxAddrEntry).fetched = time.Now().Add(-2 * boxAddrMinRefresh)
-	if !d.IsBoxAddr(ctx, netUser, mustAddr("172.20.0.9")) || d.IsBoxAddr(ctx, netUser, boxIP) {
+	if !d.IsBoxAddr(ctx, netUser, box, mustAddr("172.20.0.9")) || d.IsBoxAddr(ctx, netUser, box, boxIP) {
 		t.Fatal("cache not refreshed after the box's address changed")
 	}
 	// A foreign-network address of the box doesn't count.
 	f.networks["my-db-net"] = map[string]bool{"boxid": true}
 	f.ips["my-db-net"] = map[string]string{"boxid": "192.168.50.5"}
 	v.(*boxAddrEntry).fetched = time.Time{}
-	if d.IsBoxAddr(ctx, netUser, mustAddr("192.168.50.5")) {
+	if d.IsBoxAddr(ctx, netUser, box, mustAddr("192.168.50.5")) {
 		t.Fatal("address on an operator network accepted")
 	}
 }
@@ -582,7 +586,7 @@ func TestFromUserBox(t *testing.T) {
 		t.Fatal(err)
 	}
 	boxIP := f.ips[name]["boxid"]
-	t.Cleanup(func() { boxAddrCache.Delete(boxAddrKey{d, netUser}) })
+	t.Cleanup(func() { boxAddrCache.Delete(boxAddrKey{d, netUser, BoxID(netUser)}) })
 	d.cfg.AgentTokensBoxOnly = true
 	t.Setenv("AGENTROVE_INTERNAL_URL", "http://api:8080")
 	m := &Manager{cfg: d.cfg, providers: map[string]Provider{KindDocker: d}}
@@ -620,5 +624,44 @@ func TestFromUserBox(t *testing.T) {
 	hm := &Manager{cfg: h.cfg, providers: map[string]Provider{KindDocker: h}}
 	if !hm.FromUserBox(req("203.0.113.7:41000"), netUser) {
 		t.Error("API outside a container should not pin")
+	}
+}
+
+func TestFromBoxKeepsSandboxedThreadsApart(t *testing.T) {
+	d, f := newNetProvider(true, "", "abcdef123456")
+	ctx := context.Background()
+	f.containers[containerName(BoxID(netUser))] = "boxid"
+	f.containers[containerName("sbx000000001")] = "sbxid"
+	name := d.boxNetwork(ctx, netUser)
+	for _, id := range []string{"boxid", "sbxid"} {
+		if err := f.NetworkConnect(ctx, name, id, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		boxAddrCache.Delete(boxAddrKey{d, netUser, BoxID(netUser)})
+		boxAddrCache.Delete(boxAddrKey{d, netUser, "sbx000000001"})
+	})
+	d.cfg.AgentTokensBoxOnly = true
+	t.Setenv("AGENTROVE_INTERNAL_URL", "http://api:8080")
+	m := &Manager{cfg: d.cfg, providers: map[string]Provider{KindDocker: d}}
+	from := func(id string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", nil)
+		r.RemoteAddr = f.ips[name][id] + ":41000"
+		return r
+	}
+	if !m.FromBox(from("sbxid"), netUser, "sbx000000001") {
+		t.Fatal("sandboxed thread's token refused from its own box")
+	}
+	if m.FromBox(from("boxid"), netUser, "sbx000000001") {
+		t.Fatal("sandboxed thread's token accepted from the user's box")
+	}
+	if m.FromUserBox(from("sbxid"), netUser) {
+		t.Fatal("user-box token accepted from a sandboxed thread's box")
+	}
+	f.boxLabels[containerName("sbx000000001")] = map[string]string{UserLabel: "other-user"}
+	boxAddrCache.Delete(boxAddrKey{d, netUser, "sbx000000001"})
+	if m.FromBox(from("sbxid"), netUser, "sbx000000001") {
+		t.Fatal("a box labelled for another user matched")
 	}
 }

@@ -42,6 +42,8 @@ const (
 	ContainerPrefix       = "agentrove-sandbox-"
 	ManagedLabel          = "agentrove.managed"
 	BoxLabel              = "agentrove.box"
+	// IsolatedLabel marks a sandboxed thread's box (see Manager.For).
+	IsolatedLabel = "agentrove.isolated"
 	// InstanceLabel scopes containers to the API instance (by storage path),
 	// so two instances sharing a Docker daemon never reap each other's boxes.
 	InstanceLabel = "agentrove.instance"
@@ -109,6 +111,11 @@ type CreateOptions struct {
 	SandboxID     string
 	WorkspacePath string // host path of the workspace directory
 	UserID        string
+	// Isolated boxes mount HomePath and ProjectsPath instead of the user's
+	// home and projects dirs.
+	Isolated     bool
+	HomePath     string
+	ProjectsPath string
 }
 
 type Provider interface {
@@ -136,12 +143,22 @@ type Sandbox struct {
 	WorkspacePath string // host path
 	Root          string // workspace root inside the sandbox
 	Home          string // HOME inside the sandbox
-	provider      Provider
-	mgr           *Manager
+	// HostHome is the host dir mounted at Home: the user's agent home, or a
+	// sandboxed thread's own.
+	HostHome string
+	// Isolated: a sandboxed thread's box. It gets none of the user's env
+	// (GitHub token, custom vars) and mounts only its own dirs.
+	Isolated bool
+	provider Provider
+	mgr      *Manager
 }
 
 func (s *Sandbox) createOpts() CreateOptions {
-	return CreateOptions{SandboxID: s.ID, WorkspacePath: s.WorkspacePath, UserID: s.UserID}
+	o := CreateOptions{SandboxID: s.ID, WorkspacePath: s.WorkspacePath, UserID: s.UserID, Isolated: s.Isolated}
+	if s.Isolated {
+		o.HomePath, o.ProjectsPath = s.HostHome, filepath.Dir(s.WorkspacePath)
+	}
+	return o
 }
 
 // Resolve turns a workspace-relative path into an absolute sandbox path.

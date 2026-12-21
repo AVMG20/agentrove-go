@@ -22,8 +22,8 @@ const (
 )
 
 type boxAddrKey struct {
-	d    *DockerProvider
-	user string
+	d         *DockerProvider
+	user, box string
 }
 
 type boxAddrEntry struct {
@@ -34,16 +34,17 @@ type boxAddrEntry struct {
 
 var boxAddrCache sync.Map // boxAddrKey -> *boxAddrEntry
 
-// IsBoxAddr reports whether ip is an address of userID's box on one of its
-// box networks. A cached answer is refreshed on a miss (the box may have
-// restarted with a new address), at most once per second per user, so a
+// IsBoxAddr reports whether ip is an address of userID's box boxID (BoxID
+// for the user's own, a sandboxed thread's sandbox id otherwise) on one of
+// its box networks. A cached answer is refreshed on a miss (the box may have
+// restarted with a new address), at most once per second per box, so a
 // flood of foreign requests can't turn into a flood of Docker calls.
-func (d *DockerProvider) IsBoxAddr(ctx context.Context, userID string, ip netip.Addr) bool {
+func (d *DockerProvider) IsBoxAddr(ctx context.Context, userID, boxID string, ip netip.Addr) bool {
 	ip = ip.Unmap()
-	if userID == "" || !ip.IsValid() {
+	if userID == "" || boxID == "" || !ip.IsValid() {
 		return false
 	}
-	v, _ := boxAddrCache.LoadOrStore(boxAddrKey{d, userID}, &boxAddrEntry{})
+	v, _ := boxAddrCache.LoadOrStore(boxAddrKey{d, userID, boxID}, &boxAddrEntry{})
 	e := v.(*boxAddrEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -54,17 +55,21 @@ func (d *DockerProvider) IsBoxAddr(ctx context.Context, userID string, ip netip.
 	if age < boxAddrMinRefresh {
 		return false
 	}
-	e.addrs, e.fetched = d.boxAddrs(ctx, userID), time.Now()
+	e.addrs, e.fetched = d.boxAddrs(ctx, userID, boxID), time.Now()
 	return containsAddr(e.addrs, ip)
 }
 
-// boxAddrs are the user's box's addresses on the shared network and the
-// user's own network; other (operator-attached) networks don't count.
-func (d *DockerProvider) boxAddrs(ctx context.Context, userID string) []netip.Addr {
+// boxAddrs are the box's addresses on the shared network and the user's own
+// network; other (operator-attached) networks don't count. A container of
+// another user never matches.
+func (d *DockerProvider) boxAddrs(ctx context.Context, userID, boxID string) []netip.Addr {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	info, err := d.net.ContainerInspect(ctx, containerName(BoxID(userID)))
+	info, err := d.net.ContainerInspect(ctx, containerName(boxID))
 	if err != nil || info.NetworkSettings == nil || info.State == nil || !info.State.Running {
+		return nil
+	}
+	if info.Config == nil || info.Config.Labels[UserLabel] != userID {
 		return nil
 	}
 	var out []netip.Addr
@@ -91,11 +96,11 @@ func containsAddr(as []netip.Addr, ip netip.Addr) bool {
 	return false
 }
 
-// IsBoxAddr reports whether ip is userID's Docker box (see
+// IsBoxAddr reports whether ip is userID's Docker box boxID (see
 // DockerProvider.IsBoxAddr); false without a Docker provider.
-func (m *Manager) IsBoxAddr(ctx context.Context, userID string, ip netip.Addr) bool {
+func (m *Manager) IsBoxAddr(ctx context.Context, userID, boxID string, ip netip.Addr) bool {
 	if d, ok := m.providers[KindDocker].(*DockerProvider); ok {
-		return d.IsBoxAddr(ctx, userID, ip)
+		return d.IsBoxAddr(ctx, userID, boxID, ip)
 	}
 	return false
 }
@@ -115,6 +120,12 @@ func (m *Manager) BoxAddrCheckable() bool {
 // AGENTROVE_INTERNAL_URL (boxes then call the public BASE_URL, through the
 // proxy), or the API not running as a container on that daemon.
 func (m *Manager) FromUserBox(r *http.Request, userID string) bool {
+	return m.FromBox(r, userID, BoxID(userID))
+}
+
+// FromBox is FromUserBox for a given box of the user: a sandboxed thread's
+// credentials must come from that thread's box, never the user's own.
+func (m *Manager) FromBox(r *http.Request, userID, boxID string) bool {
 	d, ok := m.providers[KindDocker].(*DockerProvider)
 	if !ok || !m.cfg.AgentTokensBoxOnly || os.Getenv("AGENTROVE_INTERNAL_URL") == "" || d.selfContainer() == "" {
 		return true
@@ -123,5 +134,5 @@ func (m *Manager) FromUserBox(r *http.Request, userID string) bool {
 	if err != nil {
 		return false
 	}
-	return d.IsBoxAddr(r.Context(), userID, ap.Addr())
+	return d.IsBoxAddr(r.Context(), userID, boxID, ap.Addr())
 }

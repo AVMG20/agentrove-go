@@ -101,11 +101,16 @@ func (d *DockerProvider) ensureNetwork(ctx context.Context) {
 	})
 }
 
-// prepareDirs creates the user's persistent home and projects dirs and hands
-// them to the box user.
-func (d *DockerProvider) prepareDirs(userID string) (home, projects string, err error) {
-	home = d.cfg.AgentHomeDir(userID)
-	projects = d.cfg.UserWorkspacesDir(userID)
+// prepareDirs creates the box's persistent home and projects dirs (the
+// user's, or an isolated box's own) and hands them to the box user.
+func (d *DockerProvider) prepareDirs(opts CreateOptions) (home, projects string, err error) {
+	home, projects = d.cfg.AgentHomeDir(opts.UserID), d.cfg.UserWorkspacesDir(opts.UserID)
+	if opts.Isolated {
+		if opts.HomePath == "" || opts.ProjectsPath == "" {
+			return "", "", fmt.Errorf("isolated box %s has no dirs of its own", opts.SandboxID)
+		}
+		home, projects = opts.HomePath, opts.ProjectsPath
+	}
 	if err := SeedHome(home); err != nil {
 		return "", "", err
 	}
@@ -117,11 +122,11 @@ func (d *DockerProvider) prepareDirs(userID string) (home, projects string, err 
 	return home, projects, nil
 }
 
-// Create creates and starts the user's box: one container per user with the
-// persistent home and all projects mounted.
+// Create creates and starts a box: the user's, with the persistent home and
+// all projects mounted, or a sandboxed thread's, with only its own.
 func (d *DockerProvider) Create(ctx context.Context, opts CreateOptions) error {
 	netName := d.boxNetwork(ctx, opts.UserID)
-	home, projects, err := d.prepareDirs(opts.UserID)
+	home, projects, err := d.prepareDirs(opts)
 	if err != nil {
 		return fmt.Errorf("prepare box dirs: %w", err)
 	}
@@ -194,6 +199,9 @@ func (d *DockerProvider) Create(ctx context.Context, opts CreateOptions) error {
 			"agentrove.sandbox": opts.SandboxID,
 			UserLabel:           opts.UserID,
 		},
+	}
+	if opts.Isolated {
+		cc.Labels[IsolatedLabel] = "true"
 	}
 	name := containerName(opts.SandboxID)
 	_ = d.cli.ContainerRemove(ctx, name, container.RemoveOptions{Force: true})

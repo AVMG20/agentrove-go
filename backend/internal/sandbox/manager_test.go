@@ -166,3 +166,42 @@ func TestMergeEnvUnsetGlobalKeepsUserVars(t *testing.T) {
 		t.Error("Unset still drops user vars too")
 	}
 }
+
+func TestSandboxedWorkspaceGetsItsOwnBox(t *testing.T) {
+	m, _ := newTestManager(time.Hour)
+	m.cfg.StoragePath = "/data"
+	src := models.SandboxedSource
+	ws := &models.Workspace{SandboxID: "abcdef012345", UserID: "u-1", SandboxProvider: KindDocker, SourceType: &src,
+		WorkspacePath: "/data/sandboxes/abcdef012345/projects/project"}
+	sb, err := m.For(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sb.ID != "abcdef012345" || !sb.Isolated || sb.HostHome != "/data/sandboxes/abcdef012345/home" || sb.Root != "/home/user/projects/project" {
+		t.Fatalf("sandbox = %+v", sb)
+	}
+	o := sb.createOpts()
+	if !o.Isolated || o.HomePath != "/data/sandboxes/abcdef012345/home" || o.ProjectsPath != "/data/sandboxes/abcdef012345/projects" {
+		t.Fatalf("create options = %+v", o)
+	}
+	if err := m.Create(context.Background(), KindDocker, "abcdef012345", "/data/sandboxes/other/projects/project", "u-1"); err == nil {
+		t.Fatal("a sandbox accepted another sandbox's folder")
+	}
+}
+
+func TestSandboxedBoxGetsNoUserEnv(t *testing.T) {
+	m := &Manager{
+		cfg:     &config.Config{AgentEnv: map[string]string{"DEPLOY": "1"}},
+		userEnv: map[string]map[string]string{},
+		envSource: func(context.Context, string) map[string]string {
+			return map[string]string{"GITHUB_TOKEN": "ghp_secret", "MY_SECRET": "x"}
+		},
+	}
+	env := m.mergeEnv(&Sandbox{UserID: "u", Isolated: true, mgr: m}, nil, nil, nil)
+	if env["GITHUB_TOKEN"] != "" || env["MY_SECRET"] != "" || env["GIT_ASKPASS"] != "" {
+		t.Fatalf("user env reached a sandboxed box: %v", env)
+	}
+	if env["DEPLOY"] != "1" {
+		t.Fatalf("deployment env missing: %v", env)
+	}
+}
