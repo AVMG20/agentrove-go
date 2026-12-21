@@ -9,7 +9,7 @@ import { queryKeys } from './queryKeys';
 const EMPTY_MODEL_MAP = new Map<string, Model>();
 const DEFAULT_MODEL_KEY = '__default__';
 
-export const DEFAULT_CLAUDE_MODEL_ID = 'claude-opus-5-5';
+export const DEFAULT_CLAUDE_MODEL_ID = 'claude-opus-5-6';
 
 // Claude chats start on a fixed model rather than whatever the CLI lists first. Other providers
 // (Antigravity lists Claude ids too) keep their own first model.

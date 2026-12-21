@@ -67,14 +67,14 @@ func TestReportClaudeCLINewModel(t *testing.T) {
 	}
 }
 
-func TestDefaultModelIsOpus55ForClaude(t *testing.T) {
+func TestDefaultModelIsOpus56ForClaude(t *testing.T) {
 	resetReported(t)
-	if got := DefaultModel(ProviderClaude); got != "claude-opus-5-5" {
+	if got := DefaultModel(ProviderClaude); got != "claude-opus-5-6" {
 		t.Fatalf("DefaultModel(claude) = %q", got)
 	}
 }
 
-func TestDefaultModelFallsBackToFirstWhenOpus55IsGone(t *testing.T) {
+func TestDefaultModelFallsBackToFirstWhenOpus56IsGone(t *testing.T) {
 	resetReported(t)
 	saved := ClaudeModels
 	t.Cleanup(func() { ClaudeModels = saved })
