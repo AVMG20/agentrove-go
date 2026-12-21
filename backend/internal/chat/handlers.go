@@ -29,6 +29,7 @@ func (m *Module) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+p+"/chats/all", req(m.deleteAllChats))
 	mux.HandleFunc("DELETE "+p+"/chats/{chat_id}", req(m.deleteChat))
 	mux.HandleFunc("GET "+p+"/chats/{chat_id}/messages", req(m.listMessages))
+	mux.HandleFunc("GET "+p+"/chats/{chat_id}/exports/{name}", req(m.downloadExport))
 	mux.HandleFunc("GET "+p+"/chats/{chat_id}/status", req(m.streamStatus))
 	mux.HandleFunc("GET "+p+"/messages/{message_id}/events", req(m.messageEvents))
 	mux.HandleFunc("GET "+p+"/messages/{message_id}/render", req(m.messageRender))

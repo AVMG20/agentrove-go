@@ -14,6 +14,9 @@ import { Link } from '../primitives/Link/Link';
 import { FloatingTooltip } from '../FloatingTooltip/FloatingTooltip';
 import { isImageUrl } from '@/utils/fileTypes';
 import { findFileByToolPath, parseFileHref } from '@/utils/file';
+import { toApiEndpoint } from '@/utils/attachmentUrl';
+import { apiClient } from '@/lib/api';
+import { logger } from '@/utils/logger';
 import type { FileStructure } from '@/types/file-system.types';
 import { ChatContext } from '@/contexts/ChatContextDefinition';
 import { useUIStore } from '@/store/uiStore';
@@ -35,6 +38,25 @@ interface CodeProps extends CommonProps {
 type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement>;
 
 type ImageProps = ImgHTMLAttributes<HTMLImageElement>;
+
+// Exports are served by the API, which wants the bearer token a plain link
+// can't send, so they download through the API client instead.
+const EXPORT_HREF = /^\/api\/v1\/chats\/[^/]+\/exports\/([^/?#]+)$/;
+
+async function downloadExport(href: string, fileName: string) {
+  const blob = await apiClient.getBlob(toApiEndpoint(href));
+  const blobUrl = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
 
 type FileLinkChat = { chatId: string | undefined; fileStructure: FileStructure[] } | null;
 
@@ -234,6 +256,26 @@ export const MARKDOWN_COMPONENTS: Components = {
             {children}
           </Link>
         </FloatingTooltip>
+      );
+    }
+
+    const exportName = href?.match(EXPORT_HREF)?.[1];
+    if (href && exportName) {
+      return (
+        <Link
+          {...props}
+          href={href}
+          variant="unstyled"
+          className={styles.link}
+          onClick={(event) => {
+            event.preventDefault();
+            downloadExport(href, exportName).catch((error) =>
+              logger.error('Export download failed', 'MarkDown', error),
+            );
+          }}
+        >
+          {children}
+        </Link>
       );
     }
 

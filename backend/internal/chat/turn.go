@@ -351,11 +351,18 @@ func (t *turn) run() {
 	if wt := db.Deref(t.req.chat.WorktreeCwd); wt != "" {
 		t.emit("system", map[string]any{"data": map[string]any{"worktree_cwd": wt}})
 	}
-	if t.req.isNewChat && t.req.rawPrompt != "" && !t.cancelled.Load() {
+	export := isExportCommand(t.req.rawPrompt)
+	if t.req.isNewChat && t.req.rawPrompt != "" && !export && !t.cancelled.Load() {
 		go t.m.generateTitle(t.req.userID, t.req.chat, t.req.rawPrompt)
 	}
 
-	res, err := t.execute()
+	var res *claude.Result
+	var err error
+	if export {
+		err = t.runExport()
+	} else {
+		res, err = t.execute()
+	}
 	switch {
 	case t.cancelled.Load():
 		t.finish(StatusInterrupted, "")
