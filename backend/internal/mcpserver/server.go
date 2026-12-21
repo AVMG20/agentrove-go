@@ -25,6 +25,7 @@ import (
 	"agentrove/internal/automation"
 	"agentrove/internal/httpx"
 	"agentrove/internal/models"
+	"agentrove/internal/sandbox"
 )
 
 const (
@@ -83,10 +84,21 @@ func ServerConfig(a *app.App, userID string, fullAccess bool) (map[string]any, e
 // ServerConfigForChat also tells the server which chat the session runs in
 // (get_current_chat, artifact linking, self-stop guards).
 func ServerConfigForChat(a *app.App, userID, chatID string, fullAccess bool) (map[string]any, error) {
-	audience, ttl := auth.AudienceArtifactAgent, a.Cfg.MCPTokenLifetime
+	audience := auth.AudienceArtifactAgent
 	if fullAccess {
 		audience = auth.AudienceMCP
 	}
+	return serverConfig(a, userID, chatID, audience)
+}
+
+// SandboxServerConfig is ServerConfigForChat for a sandboxed thread: its
+// token reaches only that chat's artifacts, and only from its box.
+func SandboxServerConfig(a *app.App, userID, chatID string) (map[string]any, error) {
+	return serverConfig(a, userID, chatID, auth.AudienceSandboxAgent)
+}
+
+func serverConfig(a *app.App, userID, chatID, audience string) (map[string]any, error) {
+	ttl := a.Cfg.MCPTokenLifetime
 	token, err := a.Keys.IssueChatToken(userID, audience, chatID, ttl)
 	if err != nil {
 		return nil, err
@@ -112,6 +124,9 @@ type caller struct {
 	userID     string
 	chatID     string
 	fullAccess bool
+	// sandboxID is set for a sandboxed thread's agent: artifact tools only,
+	// confined to its chat's artifacts and its box's files.
+	sandboxID string
 }
 
 func (m *Module) authenticate(r *http.Request) *caller {
@@ -130,22 +145,54 @@ func (m *Module) authenticate(r *http.Request) *caller {
 		return c
 	}
 	// Agent tokens carry their chat; the header is box-supplied and ignored.
+	sandboxed := false
 	claims, err := m.a.Keys.VerifyClaims(token, auth.AudienceMCP)
 	if err == nil {
 		c.fullAccess = true
 	} else if claims, err = m.a.Keys.VerifyClaims(token, auth.AudienceArtifactAgent); err != nil {
-		return nil
+		if claims, err = m.a.Keys.VerifyClaims(token, auth.AudienceSandboxAgent); err != nil {
+			return nil
+		}
+		sandboxed = true
 	}
 	u, err := m.a.Auth.GetUser(r.Context(), claims.Subject)
 	if err != nil || !u.IsActive {
 		return nil
 	}
-	if m.a.Sandboxes != nil && !m.a.Sandboxes.FromUserBox(r, u.ID) {
+	box, ok := m.agentBox(r.Context(), u.ID, claims.Chat, sandboxed)
+	if !ok {
+		slog.Warn("agent token for the wrong kind of chat", "user", u.ID, "chat", claims.Chat, "sandboxed", sandboxed)
+		return nil
+	}
+	if m.a.Sandboxes != nil && !m.a.Sandboxes.FromBox(r, u.ID, box) {
 		slog.Warn("agent token used from outside its box", "user", u.ID, "peer", r.RemoteAddr)
 		return nil
 	}
 	c.userID, c.chatID = u.ID, claims.Chat
+	if sandboxed {
+		c.fullAccess, c.sandboxID = false, box
+	}
 	return c
+}
+
+// agentBox is the box an agent token must come from: a sandboxed thread's
+// own box for a sandbox token, else the user's. A token of one kind for a
+// chat of the other kind is refused, so a sandboxed thread never holds a
+// token that works outside it.
+func (m *Module) agentBox(ctx context.Context, userID, chatID string, sandboxed bool) (string, bool) {
+	if !sandboxed {
+		if chatID != "" {
+			if chat, err := m.a.Store.GetChat(ctx, userID, chatID); err == nil && chat.Sandboxed {
+				return "", false
+			}
+		}
+		return sandbox.BoxID(userID), true
+	}
+	chat, err := m.a.Store.GetChat(ctx, userID, chatID)
+	if err != nil || !chat.Sandboxed {
+		return "", false
+	}
+	return chat.SandboxID, true
 }
 
 // JSON-RPC 2.0 wire types.
@@ -328,7 +375,7 @@ func (m *Module) allowed(c *caller, t *tool) bool {
 	if t.artifact {
 		return m.a.Cfg.ArtifactsEnabled
 	}
-	return c.fullAccess && m.a.Cfg.MCPEnabled
+	return c.fullAccess && c.sandboxID == "" && m.a.Cfg.MCPEnabled
 }
 
 func (m *Module) findTool(c *caller, name string) *tool {
@@ -355,6 +402,9 @@ func (m *Module) callTool(ctx context.Context, c *caller, t *tool, args json.Raw
 			result = errorResult("Internal error in " + t.name)
 		}
 	}()
+	if err := m.confine(ctx, c, args); err != nil {
+		return errorResult(errorMessage(err))
+	}
 	out, err := t.handler(ctx, c, args)
 	if err != nil {
 		return errorResult(errorMessage(err))

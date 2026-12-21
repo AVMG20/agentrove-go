@@ -28,7 +28,7 @@ func (m *Module) createArtifact(ctx context.Context, c *caller, args json.RawMes
 	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
-	html, err := m.pageSource(c.userID, a.HTML, a.FilePath)
+	html, err := m.pageSource(c, a.HTML, a.FilePath)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (m *Module) updateArtifact(ctx context.Context, c *caller, args json.RawMes
 	if a.Title != nil && *a.Title == "" {
 		a.Title = nil
 	}
-	html, err := m.pageSource(c.userID, a.HTML, a.FilePath)
+	html, err := m.pageSource(c, a.HTML, a.FilePath)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (m *Module) listArtifacts(ctx context.Context, c *caller, args json.RawMess
 		return map[string]any{"artifacts": out}, nil
 	}
 	var o artifact.ListOptions
-	if a.ThisChat {
+	if a.ThisChat || c.sandboxID != "" {
 		o.ChatID = c.chatID
 	}
 	list, err := m.artifacts.List(ctx, c.userID, o)

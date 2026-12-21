@@ -20,7 +20,11 @@ const (
 	AudienceSession       = "agentrove:session"
 	AudienceMCP           = "agentrove:mcp"
 	AudienceArtifactAgent = "agentrove:artifacts"
-	AudienceArtifactView  = "agentrove:artifact-view"
+	// AudienceSandboxAgent is a sandboxed thread's agent token: the MCP
+	// artifact tools for its own chat only, from its own box only. The
+	// artifact HTTP API doesn't accept it.
+	AudienceSandboxAgent = "agentrove:sandbox"
+	AudienceArtifactView = "agentrove:artifact-view"
 )
 
 // Keys derives every secret from SECRET_KEY: one HMAC key per token audience
