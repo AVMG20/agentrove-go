@@ -209,12 +209,12 @@ func (m *Module) cliMCP(sb *sandbox.Sandbox, req *turnRequest) (*cliMCPServer, m
 	if m.MCPConfig == nil {
 		return nil, nil
 	}
-	cfg, _ := m.MCPConfig(req.userID, req.chat.ID, sb.Kind)[agentroveServer].(map[string]any)
+	cfg, _ := m.MCPConfig(req.userID, req.chat.ID, sb.Kind, sb.Isolated)[agentroveServer].(map[string]any)
 	url, _ := cfg["url"].(string)
 	if url == "" {
 		return nil, nil
 	}
-	m.installArtifactSkill(sb, req.userID)
+	m.installArtifactSkill(sb)
 	s := &cliMCPServer{URL: url, Headers: map[string]string{}, headerEnv: map[string]string{}}
 	env := map[string]string{}
 	headers, _ := cfg["headers"].(map[string]any)
@@ -269,7 +269,7 @@ func (t *turn) runCLI(sb *sandbox.Sandbox, resumeID string) (*agentstream.Result
 		return nil, false, err
 	}
 	launch := t.req.profile.Launch()
-	env := t.m.sessionEnv(t.req)
+	env := t.m.sessionEnv(sb, t.req)
 	for k, v := range launch.Env {
 		env[k] = v
 	}

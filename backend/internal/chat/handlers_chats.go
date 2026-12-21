@@ -12,6 +12,7 @@ import (
 	"agentrove/internal/gitops"
 	"agentrove/internal/httpx"
 	"agentrove/internal/models"
+	"agentrove/internal/profiles"
 
 	"github.com/google/uuid"
 )
@@ -27,12 +28,27 @@ func (m *Module) createChat(w http.ResponseWriter, r *http.Request) error {
 		WorktreeChatID *string `json:"worktree_chat_id"`
 		// ProfileID picks the provider profile; "" = the user's default.
 		ProfileID string `json:"profile_id"`
+		// Sandboxed starts the thread in a box of its own (workspace_id is
+		// ignored), empty or cloned from GitURL with GitToken.
+		Sandboxed bool   `json:"sandboxed"`
+		GitURL    string `json:"git_url"`
+		GitToken  string `json:"git_token"`
 	}
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
 	if body.Title == "" || len(body.Title) > 255 {
 		return httpx.Unprocessable("title must be 1-255 characters")
+	}
+	if len(body.GitURL) > 2048 || len(body.GitToken) > 1024 {
+		return httpx.Unprocessable("git_url/git_token too long")
+	}
+	if body.Sandboxed {
+		c, err := m.createSandboxedChat(r, u.ID, body.Title, body.ProfileID, body.ModelID, body.GitURL, body.GitToken)
+		if err != nil {
+			return err
+		}
+		return httpx.Created(w, c)
 	}
 	c, err := m.CreateChat(r.Context(), u.ID, body.Title, body.WorkspaceID, body.WorktreeChatID, body.ProfileID, body.ModelID)
 	if err != nil {
@@ -74,6 +90,38 @@ func (m *Module) CreateChat(ctx context.Context, userID, title, workspaceID stri
 		return nil, err
 	}
 	m.publishChatEvent(userID, map[string]any{"kind": "chat_created", "chat": c})
+	return c, nil
+}
+
+// createSandboxedChat starts a thread in a new sandboxed workspace. The
+// account is checked first, so an account that can't run sandboxed leaves
+// no box behind.
+func (m *Module) createSandboxedChat(r *http.Request, userID, title, profileID, modelID, gitURL, gitToken string) (*models.Chat, error) {
+	if m.a.Hooks.CreateSandboxedWorkspace == nil {
+		return nil, httpx.Errorf(http.StatusServiceUnavailable, "Sandboxed threads aren't available")
+	}
+	ctx := r.Context()
+	profile, err := m.newChatProfile(ctx, userID, profileID, modelID)
+	if err != nil {
+		return nil, err
+	}
+	if !profiles.SandboxLoginSupported(profile) {
+		return nil, httpx.BadRequest(profiles.ErrSandboxLogin.Error())
+	}
+	// A clone shouldn't be abandoned halfway when the client disconnects.
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+	defer cancel()
+	ws, err := m.a.Hooks.CreateSandboxedWorkspace(cctx, userID, strings.TrimSpace(gitURL), strings.TrimSpace(gitToken))
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.CreateChat(cctx, userID, title, ws.ID, nil, profile.ID, modelID)
+	if err != nil {
+		if m.a.Hooks.DeleteWorkspace != nil {
+			_ = m.a.Hooks.DeleteWorkspace(context.Background(), ws)
+		}
+		return nil, err
+	}
 	return c, nil
 }
 

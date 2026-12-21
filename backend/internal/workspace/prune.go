@@ -54,7 +54,7 @@ func (m *Module) pruneBox(w http.ResponseWriter, r *http.Request) error {
 	res := pruneResult{Removed: []string{}, Kept: []keptProject{}}
 	var prunable []*models.Workspace
 	for _, ws := range list {
-		if db.Deref(ws.SourceType) == models.ScratchSource || !m.ownsDir(ws.WorkspacePath) {
+		if db.Deref(ws.SourceType) == models.ScratchSource || ws.IsSandboxed() || !m.ownsDir(ws.WorkspacePath) {
 			continue
 		}
 		if _, err := os.Stat(ws.WorkspacePath); err != nil {
@@ -113,6 +113,14 @@ func keepReason(ws *models.Workspace) string {
 // an empty dir for one that wasn't cloned.
 func (m *Module) restoreFiles(ctx context.Context, ws *models.Workspace) error {
 	dir := ws.WorkspacePath
+	if ws.IsSandboxed() && filepath.Dir(dir) == m.a.Cfg.SandboxProjectsDir(ws.SandboxID) {
+		// Removed from inside its box: start it over empty; its repo may need
+		// a token the sandbox never kept.
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		return m.a.Sandboxes.Create(ctx, ws.SandboxProvider, ws.SandboxID, dir, ws.UserID)
+	}
 	if !m.ownsDir(dir) || filepath.Dir(dir) != m.a.Cfg.UserWorkspacesDir(ws.UserID) {
 		return errors.New("the project folder is missing")
 	}

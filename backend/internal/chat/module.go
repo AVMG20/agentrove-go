@@ -69,7 +69,7 @@ type Module struct {
 
 	// MCPConfig returns the mcpServers map for a chat's Claude session. It
 	// must be stable across turns: the session fingerprint includes it.
-	MCPConfig func(userID, chatID, sandboxKind string) map[string]any
+	MCPConfig func(userID, chatID, sandboxKind string, sandboxed bool) map[string]any
 }
 
 func New(a *app.App) *Module {
@@ -528,8 +528,13 @@ func (m *Module) cancelTurn(chatID string, timeout time.Duration) {
 
 // sessionEnv is the per-session env. It includes the profile env vars so the
 // session fingerprint changes (and the CLI restarts) when they are edited.
-func (m *Module) sessionEnv(req *turnRequest) map[string]string {
-	env := m.a.Store.UserEnv(context.Background(), req.userID)
+// A sandboxed thread's box gets none of them: they carry the user's GitHub
+// token and secrets.
+func (m *Module) sessionEnv(sb *sandbox.Sandbox, req *turnRequest) map[string]string {
+	env := map[string]string{}
+	if !sb.Isolated {
+		env = m.a.Store.UserEnv(context.Background(), req.userID)
+	}
 	env["AGENTROVE_CHAT_ID"] = req.chat.ID
 	return env
 }
@@ -545,7 +550,7 @@ func (m *Module) sessionConfig(sb *sandbox.Sandbox, req *turnRequest) claude.Con
 		FullReplace:    req.fullReplace,
 		ResumeID:       db.Deref(req.chat.SessionID),
 		Settings:       map[string]any{"outputStyle": "Concise"},
-		Env:            m.sessionEnv(req),
+		Env:            m.sessionEnv(sb, req),
 		Binary:         m.a.ClaudeCLI.HostBinary(),
 	}
 	if p := req.profile; p != nil {
@@ -573,14 +578,14 @@ func (m *Module) sessionConfig(sb *sandbox.Sandbox, req *turnRequest) claude.Con
 		if bin := m.a.ClaudeCLI.BoxBinary(); bin != "" {
 			cfg.Binary, cfg.BinaryVersion = bin, m.a.ClaudeCLI.Version()
 		}
-		m.installArtifactSkill(sb, req.userID)
+		m.installArtifactSkill(sb)
 		if !req.fullReplace {
 			cfg.SystemPrompt += boxPrompt
 		}
 	}
 	var allow []string
 	if m.MCPConfig != nil {
-		cfg.MCPServers = m.MCPConfig(req.userID, req.chat.ID, sb.Kind)
+		cfg.MCPServers = m.MCPConfig(req.userID, req.chat.ID, sb.Kind, sb.Isolated)
 		if len(cfg.MCPServers) > 0 {
 			// Publishing a (private) artifact never needs a permission prompt.
 			allow = append(allow, artifactTools...)
@@ -608,13 +613,13 @@ func (m *Module) sessionConfig(sb *sandbox.Sandbox, req *turnRequest) claude.Con
 // installArtifactSkill writes the artifacts skill into the box's ~/claude,
 // where Claude profiles link to it and ChatSetup copies it for Codex and
 // Antigravity.
-func (m *Module) installArtifactSkill(sb *sandbox.Sandbox, userID string) {
+func (m *Module) installArtifactSkill(sb *sandbox.Sandbox) {
 	if sb.Kind != sandbox.KindDocker || !m.a.Cfg.ArtifactsEnabled {
 		return
 	}
-	claudeDir := filepath.Join(m.a.Cfg.AgentHomeDir(userID), "claude")
+	claudeDir := filepath.Join(sb.HostHome, "claude")
 	if err := artifact.InstallSkill(claudeDir, m.a.Cfg.FrontendURL); err != nil {
-		slog.Warn("install artifacts skill", "user", userID, "err", err)
+		slog.Warn("install artifacts skill", "user", sb.UserID, "err", err)
 	}
 }
 

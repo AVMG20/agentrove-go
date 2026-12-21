@@ -55,6 +55,9 @@ func New(a *app.App, terminate TerminateFunc) *Module {
 	if a.Sandboxes != nil {
 		a.Sandboxes.Restore = m.restoreFiles
 	}
+	a.Hooks.CreateSandboxedWorkspace = m.CreateSandboxed
+	a.Hooks.DeleteWorkspace = m.deleteWorkspace
+	a.Hooks.OnChatDeleted = append(a.Hooks.OnChatDeleted, m.dropEmptySandbox)
 	return m
 }
 
@@ -193,7 +196,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	rows, err := m.a.DB.QueryContext(r.Context(), `SELECT `+qualified("w.", models.WorkspaceColumns)+`, COUNT(c.id), MAX(c.updated_at)
 		FROM workspaces w
 		LEFT JOIN chats c ON c.workspace_id = w.id AND c.deleted_at IS NULL AND c.archived_at IS NULL
-		WHERE w.user_id = ? AND w.deleted_at IS NULL AND w.source_type IS NOT '`+models.ScratchSource+`'
+		WHERE w.user_id = ? AND w.deleted_at IS NULL AND w.source_type IS NOT '`+models.ScratchSource+`' AND w.source_type IS NOT '`+models.SandboxedSource+`'
 		GROUP BY w.id
 		ORDER BY MAX(c.updated_at) IS NULL, MAX(c.updated_at) DESC, w.updated_at DESC`, u.ID)
 	if err != nil {
@@ -317,8 +320,15 @@ func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := m.deleteWorkspace(ctx, ws); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func (m *Module) deleteWorkspace(ctx context.Context, ws *models.Workspace) error {
 	var chatIDs, ownedWorktrees []string
-	err = m.a.DB.Tx(ctx, func(tx *sql.Tx) error {
+	err := m.a.DB.Tx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id, worktree_cwd FROM chats WHERE workspace_id = ? AND deleted_at IS NULL`, ws.ID)
 		if err != nil {
 			return err
@@ -373,7 +383,7 @@ func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 		runHook(func() { fn(ws.ID) })
 	}
 	go m.teardown(ws, ownedWorktrees)
-	return httpx.NoContent(w)
+	return nil
 }
 
 func runHook(fn func()) {
@@ -408,6 +418,12 @@ func (m *Module) teardown(ws *models.Workspace, worktrees []string) {
 	if underStorage {
 		if err := os.RemoveAll(ws.WorkspacePath); err != nil {
 			slog.Warn("remove workspace dir", "path", ws.WorkspacePath, "err", err)
+		}
+	}
+	if ws.IsSandboxed() {
+		// Its home too: logins, toolchains and the browser profile.
+		if err := os.RemoveAll(m.a.Cfg.SandboxDir(ws.SandboxID)); err != nil {
+			slog.Warn("remove sandboxed thread's box dir", "sandbox", ws.SandboxID, "err", err)
 		}
 	}
 	m.usage.forget(ws.ID)

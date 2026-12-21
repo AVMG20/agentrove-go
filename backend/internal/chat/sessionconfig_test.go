@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func TestSessionConfigBrowserTools(t *testing.T) {
 	m, d := newTestModule(t)
 	m.a = &app.App{Cfg: &config.Config{BrowserEnabled: true, BrowserIdleTTL: 10 * time.Minute}, DB: d, Store: &appstore.Store{DB: d}}
 	agentrove := map[string]any{"agentrove": map[string]any{"type": "http"}}
-	m.MCPConfig = func(string, string, string) map[string]any { return agentrove }
+	m.MCPConfig = func(string, string, string, bool) map[string]any { return agentrove }
 	sb := &sandbox.Sandbox{Kind: sandbox.KindDocker, Root: "/home/user/projects/p"}
 	req := &turnRequest{chat: &models.Chat{ID: testChat}, userID: testUser}
 
@@ -98,5 +99,24 @@ func TestSessionConfigKeepsUserAliasesOnProfiles(t *testing.T) {
 	}
 	if !slices.Contains(cfg.UnsetGlobal, "ANTHROPIC_CUSTOM_HEADERS") || slices.Contains(cfg.Unset, "ANTHROPIC_DEFAULT_SONNET_MODEL") {
 		t.Fatalf("unset %v, unset global %v", cfg.Unset, cfg.UnsetGlobal)
+	}
+}
+
+func TestSandboxedThreadGetsNoUserEnv(t *testing.T) {
+	m, d := newTestModule(t)
+	m.a = &app.App{Cfg: &config.Config{}, DB: d, Store: &appstore.Store{DB: d}}
+	if _, err := m.a.Store.GetUserSettings(context.Background(), testUser); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE user_settings SET git_author_name = 'Me' WHERE user_id = ?`, testUser); err != nil {
+		t.Fatal(err)
+	}
+	req := &turnRequest{chat: &models.Chat{ID: testChat}, userID: testUser}
+	if env := m.sessionEnv(&sandbox.Sandbox{Kind: sandbox.KindDocker}, req); env["GIT_AUTHOR_NAME"] != "Me" {
+		t.Fatalf("normal thread env = %v", env)
+	}
+	env := m.sessionEnv(&sandbox.Sandbox{Kind: sandbox.KindDocker, Isolated: true}, req)
+	if len(env) != 1 || env["AGENTROVE_CHAT_ID"] != testChat {
+		t.Fatalf("sandboxed thread env = %v", env)
 	}
 }
