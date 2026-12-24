@@ -228,11 +228,17 @@ func (s *Service) nextRunValidated(expr, tz string) (time.Time, error) {
 
 func (s *Service) validateWorkspace(ctx context.Context, workspaceID, userID string) error {
 	var n int
-	if err := s.a.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM workspaces WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, workspaceID, userID).Scan(&n); err != nil {
+	var sandboxed bool
+	if err := s.a.DB.QueryRowContext(ctx, `SELECT COUNT(1), COALESCE(MAX(source_type IS '`+models.SandboxedSource+`'), 0) FROM workspaces
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, workspaceID, userID).Scan(&n, &sandboxed); err != nil {
 		return err
 	}
 	if n == 0 {
 		return httpx.NotFound("Workspace not found")
+	}
+	if sandboxed {
+		// It belongs to one sandboxed thread and goes away with it.
+		return httpx.BadRequest("Automations can't run in a sandboxed thread")
 	}
 	return nil
 }

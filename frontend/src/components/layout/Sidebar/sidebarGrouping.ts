@@ -1,6 +1,7 @@
 import type { Chat } from '@/types/chat.types';
 import type { SidebarGroupBy, SidebarStatusFilter } from '@/store/sidebarFilters';
 import type { WorkspaceBadge } from '@/hooks/queries/useSidebarChatLists';
+import { SANDBOXED_SELECTION } from '@/utils/sandboxedThread';
 
 export interface SidebarChatSection {
   key: string;
@@ -121,16 +122,20 @@ export function buildRecentChatSections({
   if (groupBy === 'workspace') {
     const groups = new Map<string, SidebarChatSection>();
     for (const chat of visibleRecentChats) {
-      let group = groups.get(chat.workspace_id);
+      // Each sandboxed thread has a workspace of its own; one folder holds them all.
+      const key = chat.sandboxed ? SANDBOXED_SELECTION : chat.workspace_id;
+      let group = groups.get(key);
       if (!group) {
         group = {
-          key: chat.workspace_id,
-          label: chat.no_project
-            ? 'No project'
-            : (workspaceBadgeById.get(chat.workspace_id)?.name ?? 'Unknown project'),
+          key,
+          label: chat.sandboxed
+            ? 'Sandboxed'
+            : chat.no_project
+              ? 'No project'
+              : (workspaceBadgeById.get(chat.workspace_id)?.name ?? 'Unknown project'),
           chats: [],
         };
-        groups.set(chat.workspace_id, group);
+        groups.set(key, group);
       }
       group.chats.push(chat);
     }

@@ -201,7 +201,7 @@ func (m *Module) boxFileContent(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	raw := r.URL.Query().Get("path")
-	fc, err := readBoxFile(sb, m.a.Cfg.AgentHomeDir(sb.UserID), raw)
+	fc, err := readBoxFile(sb, sb.HostHome, raw)
 	switch {
 	case errors.Is(err, errNotAbsolute):
 		return httpx.BadRequest(err.Error())

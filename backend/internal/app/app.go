@@ -9,6 +9,7 @@ import (
 	"agentrove/internal/config"
 	"agentrove/internal/db"
 	"agentrove/internal/events"
+	"agentrove/internal/models"
 	"agentrove/internal/profiles"
 	"agentrove/internal/sandbox"
 	"agentrove/internal/store"
@@ -44,6 +45,12 @@ type Hooks struct {
 	// GenerateText runs a one-shot, tool-less Claude prompt with the user's
 	// Claude login (commit messages, PR descriptions, titles).
 	GenerateText func(ctx context.Context, userID, modelID, systemPrompt, prompt string) (string, error)
+	// CreateSandboxedWorkspace makes the hidden workspace a new sandboxed
+	// thread runs in: empty, or cloned from gitURL (with gitToken, used for
+	// the clone only).
+	CreateSandboxedWorkspace func(ctx context.Context, userID, gitURL, gitToken string) (*models.Workspace, error)
+	// DeleteWorkspace deletes a workspace with its chats, box and files.
+	DeleteWorkspace func(ctx context.Context, ws *models.Workspace) error
 	// OnChatDeleted lets modules clean up per-chat state (processes, worktrees).
 	OnChatDeleted []func(chatID string)
 	// OnWorkspaceDeleted lets modules clean up per-workspace state.

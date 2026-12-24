@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMatch } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArchiveRestore, ChevronDown, Zap } from 'lucide-react';
+import { ArchiveRestore, ChevronDown, ShieldCheck, Zap } from 'lucide-react';
 import clsx from 'clsx';
 import { AsciiSpinner } from '@/components/ui/AsciiSpinner/AsciiSpinner';
 import { ChatStatusDot } from '@/components/ui/ChatStatusDot/ChatStatusDot';
@@ -77,16 +77,28 @@ function TitleEditor({
   );
 }
 
+function SandboxedBadge() {
+  return (
+    <span
+      className={styles.badge}
+      title="Sandboxed: this thread's box sees only its own files, not your other projects, environment variables or GitHub token"
+    >
+      <ShieldCheck aria-hidden className={styles['badge-icon']} />
+      Sandboxed
+    </span>
+  );
+}
+
 // Marks an archived thread; on desktop a click restores it to the sidebar
 // (sending a message restores it too).
 function ArchivedBadge({ chatId, canRestore }: { chatId: string; canRestore: boolean }) {
   const archiveChat = useArchiveChatMutation();
-  if (!canRestore) return <span className={styles.archived}>Archived</span>;
+  if (!canRestore) return <span className={styles.badge}>Archived</span>;
   return (
     <Button
       type="button"
       variant="unstyled"
-      className={clsx(styles.archived, styles['archived--button'])}
+      className={clsx(styles.badge, styles['badge--button'])}
       title="Archived. Click to restore it to the sidebar"
       disabled={archiveChat.isPending}
       // Not the title's double-click rename.
@@ -101,7 +113,7 @@ function ArchivedBadge({ chatId, canRestore }: { chatId: string; canRestore: boo
         )
       }
     >
-      <ArchiveRestore aria-hidden className={styles['archived-icon']} />
+      <ArchiveRestore aria-hidden className={styles['badge-icon']} />
       Archived · Restore
     </Button>
   );
@@ -157,6 +169,7 @@ export function ChatTitle() {
         ) : (
           <span className={styles['title-text']}>{title}</span>
         )}
+        {chat?.sandboxed && <SandboxedBadge />}
         {chat?.archived_at && <ArchivedBadge chatId={chatId} canRestore />}
       </h1>
     );
@@ -171,6 +184,7 @@ export function ChatTitle() {
     >
       {icon}
       <span className={styles['title-text']}>{title}</span>
+      {chat?.sandboxed && <SandboxedBadge />}
       {chat?.archived_at && <ArchivedBadge chatId={chatId} canRestore={false} />}
       <ChevronDown aria-hidden className={styles.chevron} />
     </Button>

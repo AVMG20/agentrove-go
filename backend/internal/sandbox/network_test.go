@@ -34,13 +34,16 @@ type fakeNet struct {
 	drivers    map[string]string                    // network -> driver ("" = bridge)
 	options    map[string]map[string]string         // network -> driver options
 	connects   int
+	// boxLabels are container labels by ref; boxes default to netUser's.
+	boxLabels map[string]map[string]string
 }
 
 func newFakeNet() *fakeNet {
 	return &fakeNet{containers: map[string]string{}, networks: map[string]map[string]bool{},
 		labels: map[string]map[string]string{}, aliases: map[string][]string{}, subnets: map[string]string{},
 		ips: map[string]map[string]string{}, creates: map[string]network.CreateOptions{},
-		endpoints: map[string]*network.EndpointSettings{}, drivers: map[string]string{}, options: map[string]map[string]string{}}
+		endpoints: map[string]*network.EndpointSettings{}, drivers: map[string]string{}, options: map[string]map[string]string{},
+		boxLabels: map[string]map[string]string{}}
 }
 
 // fakeNetID is a stable 64-hex network id, so bridge names are br-<id[:12]>.
@@ -142,6 +145,10 @@ func (f *fakeNet) ContainerInspect(_ context.Context, ref string) (container.Ins
 	info := container.InspectResponse{ContainerJSONBase: &container.ContainerJSONBase{ID: id, Name: "/" + ref,
 		Image: "sha256:img-" + id[:4], State: &container.State{Running: true}},
 		NetworkSettings: &container.NetworkSettings{Networks: map[string]*network.EndpointSettings{}}}
+	info.Config = &container.Config{Labels: f.boxLabels[ref]}
+	if info.Config.Labels == nil {
+		info.Config.Labels = map[string]string{UserLabel: netUser}
+	}
 	for name, members := range f.networks {
 		if members[id] {
 			info.NetworkSettings.Networks[name] = &network.EndpointSettings{IPAddress: f.ips[name][id]}

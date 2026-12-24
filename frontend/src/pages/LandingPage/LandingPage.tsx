@@ -40,6 +40,7 @@ import { tileIdToViewType } from '@/utils/tileHelpers';
 import { useCurrentUserQuery } from '@/hooks/queries/useAuthQueries';
 import { useSidebarChatLists } from '@/hooks/queries/useSidebarChatLists';
 import { defaultWorkspaceId } from '@/utils/defaultWorkspace';
+import { SANDBOXED_SELECTION, type SandboxedRepo } from '@/utils/sandboxedThread';
 import { PlanSplit } from './PlanSplit';
 import { RecentChats } from './RecentChats';
 import iconDark from '/brand/icon-dark.svg';
@@ -131,6 +132,7 @@ export function LandingPage() {
 
   // null = no project; undefined until the default is picked.
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null | undefined>();
+  const [sandboxedRepo, setSandboxedRepo] = useState<SandboxedRepo>({ gitUrl: '', gitToken: '' });
 
   // Single entry points for selection changes: clear the workspace-scoped default
   // base only on a genuine switch (prior selection existed and differs) so
@@ -148,7 +150,7 @@ export function LandingPage() {
   // Default workspace once projects and threads load, or when the current pick is gone.
   useEffect(() => {
     if (!workspacesLoaded || isLoadingChats) return;
-    if (selectedWorkspaceId === null) return;
+    if (selectedWorkspaceId === null || selectedWorkspaceId === SANDBOXED_SELECTION) return;
     if (selectedWorkspaceId && workspaces.some((ws) => ws.id === selectedWorkspaceId)) return;
     handleWorkspaceChange(defaultWorkspaceId(workspaces, recentChats));
   }, [
@@ -175,8 +177,10 @@ export function LandingPage() {
   }, [initialMessage, setMessage]);
 
   const noProject = selectedWorkspaceId === null;
+  const sandboxed = selectedWorkspaceId === SANDBOXED_SELECTION;
   const { data: scratchWorkspace } = useScratchWorkspaceQuery(noProject);
   // Where the new thread will run: the picked project or the scratch workspace.
+  // A sandboxed thread's box is only made with the thread.
   const targetWorkspace = noProject
     ? scratchWorkspace
     : workspaces.find((ws) => ws.id === selectedWorkspaceId);
@@ -249,19 +253,28 @@ export function LandingPage() {
 
       setIsLoading(true);
       try {
-        const workspaceId = selectedWorkspaceId ?? (await fetchScratchWorkspace(queryClient)).id;
+        const workspaceId = sandboxed
+          ? ''
+          : (selectedWorkspaceId ?? (await fetchScratchWorkspace(queryClient)).id);
         const newChat = await createChat.mutateAsync({
           title,
           model_id: selectedModelId,
           workspace_id: workspaceId,
           // Unset while the list loads: the server picks the default.
           profile_id: landingProfile?.id,
+          ...(sandboxed && {
+            sandboxed: true,
+            git_url: sandboxedRepo.gitUrl || undefined,
+            git_token: sandboxedRepo.gitToken || undefined,
+          }),
         });
         useModelStore.getState().selectModel(newChat.id, selectedModelId);
         useChatSettingsStore.getState().initChatFromDefaults(newChat.id);
         // No git repo to cut a worktree from.
-        if (newChat.no_project) useChatSettingsStore.getState().setWorktree(newChat.id, false);
+        if (newChat.no_project || newChat.sandboxed)
+          useChatSettingsStore.getState().setWorktree(newChat.id, false);
         setMessage('');
+        if (sandboxed) setSandboxedRepo({ gitUrl: '', gitToken: '' });
         useChatStore.getState().promoteAttachedFiles(PENDING_NEW_CHAT_KEY, newChat.id);
         navigate(`/chat/${newChat.id}`, { state: { initialPrompt: trimmedPrompt } });
       } catch (error) {
@@ -280,6 +293,8 @@ export function LandingPage() {
       setMessage,
       landingProfile?.id,
       queryClient,
+      sandboxed,
+      sandboxedRepo,
     ],
   );
 
@@ -296,11 +311,16 @@ export function LandingPage() {
         <WorkspaceSelector
           selectedWorkspaceId={selectedWorkspaceId}
           onWorkspaceChange={handleWorkspaceChange}
+          sandboxedRepo={sandboxedRepo}
+          onSelectSandboxed={(repo) => {
+            setSandboxedRepo(repo);
+            handleWorkspaceChange(SANDBOXED_SELECTION);
+          }}
         />
-        {!noProject && <BranchWorktreeSelector disabled={isLoading} />}
+        {!noProject && !sandboxed && <BranchWorktreeSelector disabled={isLoading} />}
       </div>
     ),
-    [selectedWorkspaceId, handleWorkspaceChange, isLoading, noProject],
+    [selectedWorkspaceId, handleWorkspaceChange, isLoading, noProject, sandboxed, sandboxedRepo],
   );
 
   const renderView = useCallback(

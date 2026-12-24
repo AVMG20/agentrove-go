@@ -43,6 +43,13 @@ type Manager struct {
 
 // NewManager sets up the providers; boxSubnets is filled with the box
 // networks' subnets (see DockerProvider.LoadBoxSubnets).
+// NewManagerWith is a Manager on the given provider, for tests of modules
+// that use one.
+func NewManagerWith(cfg *config.Config, p Provider) *Manager {
+	return &Manager{cfg: cfg, providers: map[string]Provider{p.Kind(): p}, activity: map[string]time.Time{},
+		leases: map[string]int{}, starting: map[string]*sync.Mutex{}, userEnv: map[string]map[string]string{}}
+}
+
 func NewManager(cfg *config.Config, boxSubnets *httpx.PrefixSet) *Manager {
 	m := &Manager{
 		cfg:       cfg,
@@ -95,9 +102,13 @@ func (m *Manager) For(ws *models.Workspace) (*Sandbox, error) {
 	if ws.SandboxProvider != KindDocker {
 		return nil, fmt.Errorf("this project ran on the server itself, which is no longer supported; add it again as a project in your box")
 	}
-	// Every project of a user lives in the user's one box.
+	// Every project of a user lives in the user's one box, except a
+	// sandboxed thread's, which has a box of its own.
 	s := &Sandbox{ID: BoxID(ws.UserID), Kind: KindDocker, UserID: ws.UserID, WorkspacePath: ws.WorkspacePath, provider: p, mgr: m,
-		Root: path.Join(ContainerProjects, filepath.Base(ws.WorkspacePath)), Home: ContainerHome}
+		Root: path.Join(ContainerProjects, filepath.Base(ws.WorkspacePath)), Home: ContainerHome, HostHome: m.cfg.AgentHomeDir(ws.UserID)}
+	if ws.IsSandboxed() {
+		s.ID, s.Isolated, s.HostHome = ws.SandboxID, true, m.cfg.SandboxHomeDir(ws.SandboxID)
+	}
 	return s, nil
 }
 
@@ -146,7 +157,7 @@ func (m *Manager) ForUser(userID string) (*Sandbox, error) {
 		return nil, err
 	}
 	return &Sandbox{ID: BoxID(userID), Kind: KindDocker, UserID: userID, WorkspacePath: m.cfg.AgentHomeDir(userID),
-		provider: p, mgr: m, Root: ContainerHome, Home: ContainerHome}, nil
+		provider: p, mgr: m, Root: ContainerHome, Home: ContainerHome, HostHome: m.cfg.AgentHomeDir(userID)}, nil
 }
 
 // Create prepares a project whose files are at workspacePath: a folder in
@@ -155,7 +166,8 @@ func (m *Manager) Create(ctx context.Context, kind, sandboxID, workspacePath, us
 	if _, err := m.Provider(kind); err != nil {
 		return err
 	}
-	if filepath.Dir(workspacePath) != m.cfg.UserWorkspacesDir(userID) {
+	parent := filepath.Dir(workspacePath)
+	if parent != m.cfg.UserWorkspacesDir(userID) && parent != m.cfg.SandboxProjectsDir(sandboxID) {
 		return fmt.Errorf("projects must live in %s", m.cfg.UserWorkspacesDir(userID))
 	}
 	return chownTree(workspacePath)
@@ -328,7 +340,7 @@ func (m *Manager) mergeEnv(s *Sandbox, extra map[string]string, unset, unsetGlob
 	for _, k := range unsetGlobal {
 		delete(env, k)
 	}
-	if s.UserID != "" && m.envSource != nil {
+	if s.UserID != "" && m.envSource != nil && !s.Isolated {
 		m.mu.Lock()
 		cached, ok := m.userEnv[s.UserID]
 		m.mu.Unlock()

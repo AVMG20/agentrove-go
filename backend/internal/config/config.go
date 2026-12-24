@@ -214,6 +214,20 @@ func (c *Config) UserWorkspacesDir(userID string) string {
 	return filepath.Join(c.StoragePath, "workspaces", userID)
 }
 
+// SandboxDir holds a sandboxed thread's box: its own home and projects dir,
+// the only host dirs that box mounts.
+func (c *Config) SandboxDir(sandboxID string) string {
+	return filepath.Join(c.StoragePath, "sandboxes", sandboxID)
+}
+
+func (c *Config) SandboxHomeDir(sandboxID string) string {
+	return filepath.Join(c.SandboxDir(sandboxID), "home")
+}
+
+func (c *Config) SandboxProjectsDir(sandboxID string) string {
+	return filepath.Join(c.SandboxDir(sandboxID), "projects")
+}
+
 func (c *Config) UploadsDir() string { return filepath.Join(c.StoragePath, "uploads") }
 
 // AgentGlobalEnv is the deployment-wide env for agent sessions and terminals:

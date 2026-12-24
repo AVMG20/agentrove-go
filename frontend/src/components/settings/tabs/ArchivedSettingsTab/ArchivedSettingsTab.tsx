@@ -109,7 +109,11 @@ export function ArchivedSettingsTab() {
             </h3>
             <div className={styles['item-meta']}>
               <span>
-                {chat.no_project ? 'No project' : (workspaceName.get(chat.workspace_id) ?? '')}
+                {chat.sandboxed
+                  ? 'Sandboxed'
+                  : chat.no_project
+                    ? 'No project'
+                    : (workspaceName.get(chat.workspace_id) ?? '')}
               </span>
               {chat.archived_at && (
                 <span className={styles.muted}>

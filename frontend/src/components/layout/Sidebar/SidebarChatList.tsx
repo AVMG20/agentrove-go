@@ -101,10 +101,12 @@ export function SidebarChatList({
                       icon={workspaceBadgeById.get(section.key)?.icon}
                       color={workspaceBadgeById.get(section.key)?.color}
                       noProject={section.chats[0]?.no_project}
+                      sandboxed={section.chats[0]?.sandboxed}
                       onNewThread={onNewWorkspaceThread}
                       onOpenMenu={rowProps.onOpenWorkspaceMenu}
                       onMenuAt={rowProps.onWorkspaceMenuAt}
-                      drag={folderDrag(section.key)}
+                      // Not a project, so it has no place in the saved folder order.
+                      drag={section.chats[0]?.sandboxed ? undefined : folderDrag(section.key)}
                     >
                       {section.chats.map((chat) => (
                         <SidebarChatRow

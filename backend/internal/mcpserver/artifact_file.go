@@ -24,16 +24,21 @@ const maxArtifactFileBytes = artifact.MaxHTMLLength * utf8.UTFMax
 // doesn't already grant, and through os.Root anchored at those mount points:
 // the agent is root in the box and can plant symlinks pointing at other users'
 // storage, which os.Root refuses to follow out.
-func (m *Module) readBoxFile(userID, boxPath string) (string, error) {
+func (m *Module) readBoxFile(c *caller, boxPath string) (string, error) {
 	clean := path.Clean(boxPath)
 	if !path.IsAbs(clean) {
 		return "", errorf("file_path must be an absolute path in your box, like %s/<project>/dist/index.html", sandbox.ContainerProjects)
 	}
+	// A sandboxed thread's box mounts its own dirs, never the user's.
+	projects, home := m.a.Cfg.UserWorkspacesDir(c.userID), m.a.Cfg.AgentHomeDir(c.userID)
+	if c.sandboxID != "" {
+		projects, home = m.a.Cfg.SandboxProjectsDir(c.sandboxID), m.a.Cfg.SandboxHomeDir(c.sandboxID)
+	}
 	var base, rel string
 	if r, ok := strings.CutPrefix(clean+"/", sandbox.ContainerProjects+"/"); ok {
-		base, rel = m.a.Cfg.UserWorkspacesDir(userID), path.Clean("./"+r)
+		base, rel = projects, path.Clean("./"+r)
 	} else if r, ok := strings.CutPrefix(clean+"/", sandbox.ContainerHome+"/"); ok {
-		base, rel = m.a.Cfg.AgentHomeDir(userID), path.Clean("./"+r)
+		base, rel = home, path.Clean("./"+r)
 	} else {
 		return "", errorf("file_path must be under %s; copy the file there first", sandbox.ContainerHome)
 	}
@@ -70,13 +75,13 @@ func (m *Module) readBoxFile(userID, boxPath string) (string, error) {
 }
 
 // pageSource returns the page from exactly one of html or file_path.
-func (m *Module) pageSource(userID, html string, filePath *string) (string, error) {
+func (m *Module) pageSource(c *caller, html string, filePath *string) (string, error) {
 	hasFile := filePath != nil && *filePath != ""
 	switch {
 	case hasFile && html != "":
 		return "", errorf("Pass either html or file_path, not both.")
 	case hasFile:
-		return m.readBoxFile(userID, *filePath)
+		return m.readBoxFile(c, *filePath)
 	case html == "":
 		return "", errorf("Pass the page as html, or as file_path for a file in your box.")
 	}

@@ -41,18 +41,26 @@ func newMCPConfigs(a *app.App) *mcpConfigs {
 	return &mcpConfigs{a: a, cache: map[string]cachedMCP{}}
 }
 
-func (c *mcpConfigs) forChat(userID, chatID, kind string) map[string]any {
-	full := c.a.Cfg.MCPEnabled
+// forChat returns the chat's agentrove MCP server. A sandboxed thread's gets
+// a sandbox token: the artifact tools for that chat, from its box only.
+func (c *mcpConfigs) forChat(userID, chatID, kind string, sandboxed bool) map[string]any {
+	full := c.a.Cfg.MCPEnabled && !sandboxed
 	if !full && !c.a.Cfg.ArtifactsEnabled {
 		return nil
 	}
-	key := fmt.Sprintf("%s|%s|%s|%t", userID, chatID, kind, full)
+	key := fmt.Sprintf("%s|%s|%s|%t|%t", userID, chatID, kind, full, sandboxed)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if hit, ok := c.cache[key]; ok && time.Now().Before(hit.renewAt) {
 		return hit.servers
 	}
-	cfg, err := mcpserver.ServerConfigForChat(c.a, userID, chatID, full)
+	newConfig := mcpserver.ServerConfigForChat
+	if sandboxed {
+		newConfig = func(a *app.App, userID, chatID string, _ bool) (map[string]any, error) {
+			return mcpserver.SandboxServerConfig(a, userID, chatID)
+		}
+	}
+	cfg, err := newConfig(c.a, userID, chatID, full)
 	if err != nil {
 		slog.Warn("mcp config", "chat", chatID, "err", err)
 		return nil

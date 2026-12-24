@@ -13,6 +13,7 @@ import (
 	"agentrove/internal/db"
 	"agentrove/internal/events"
 	"agentrove/internal/httpx"
+	"agentrove/internal/models"
 	"agentrove/internal/store"
 )
 
@@ -204,5 +205,16 @@ func TestWebhook(t *testing.T) {
 	}
 	if _, err := s.HandleWebhook(ctx, "33333333-3333-3333-3333-333333333333", []byte(body), sign("whsec", body), "issues", "opened"); status(err) != 404 {
 		t.Errorf("unknown id: %v", err)
+	}
+}
+
+func TestCreateRefusesSandboxedWorkspace(t *testing.T) {
+	s, _ := newService(t)
+	if _, err := s.a.DB.Exec(`UPDATE workspaces SET source_type = ? WHERE id = ?`, models.SandboxedSource, wsID); err != nil {
+		t.Fatal(err)
+	}
+	in := &Input{WorkspaceID: sp(wsID), Name: sp("n"), Prompt: sp("p"), ModelID: sp("sonnet"), CronExpression: sp("0 9 * * *")}
+	if _, err := s.Create(context.Background(), uid, in, ""); status(err) != 400 {
+		t.Fatalf("err = %v", err)
 	}
 }

@@ -87,7 +87,7 @@
   color: var(--theme-text-tertiary);
 }
 
-.archived {
+.badge {
   @include type.type-meta(500);
   display: flex;
   flex-shrink: 0;
@@ -99,7 +99,7 @@
   color: var(--theme-text-tertiary);
 }
 
-.archived--button {
+.badge--button {
   @include anim.transition-colors;
 
   @include responsive.hover {
@@ -107,7 +107,7 @@
   }
 }
 
-.archived-icon {
+.badge-icon {
   height: var(--space-3);
   width: var(--space-3);
 }

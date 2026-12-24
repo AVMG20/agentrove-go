@@ -394,6 +394,14 @@ func (t *turn) execute() (*claude.Result, error) {
 			return nil, fmt.Errorf("start your box: %w", err)
 		}
 	}
+	if sb.Isolated && t.req.profile != nil {
+		if err := t.m.a.Profiles.CopyLoginIn(t.req.profile, sb.HostHome); err != nil {
+			return nil, err
+		}
+		defer func() {
+			go t.m.a.Profiles.CopyLoginBack(context.Background(), t.req.profile, sb.HostHome)
+		}()
+	}
 	if reqProvider(t.req) != models.ProviderClaude {
 		return t.executeCLI(sb)
 	}
