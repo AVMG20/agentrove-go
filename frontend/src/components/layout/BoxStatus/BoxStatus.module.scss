@@ -10,6 +10,37 @@
   min-width: 0;
 }
 
+// The state and, when stopped, Start.
+.card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.start {
+  @include type.type-meta(500);
+  @include controls.focus-ring;
+  @include anim.transition-colors;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+  color: var(--theme-text-secondary);
+
+  @include responsive.media('touch') {
+    min-height: var(--touch-target);
+    padding-inline: var(--space-3);
+  }
+
+  @include responsive.active((active, hover)) {
+    background-color: var(--theme-surface-hover);
+    color: var(--theme-text-primary);
+  }
+
+  &:disabled {
+    color: var(--theme-text-quaternary);
+  }
+}
+
 .trigger {
   @include type.type-default;
   @include type.type-noselect;

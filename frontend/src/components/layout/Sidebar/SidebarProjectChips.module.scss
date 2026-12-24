@@ -1,0 +1,51 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
+@use '@/styles/globals/responsive' as responsive;
+
+// One line that scrolls sideways; chips never wrap.
+.chips {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding: var(--space-1) var(--space-3);
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.chip {
+  @include type.type-meta;
+  @include controls.focus-ring;
+  @include anim.transition-colors;
+  flex-shrink: 0;
+  max-width: var(--space-32);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: var(--space-0-5) var(--space-2);
+  color: var(--theme-text-quaternary);
+
+  @include responsive.media('touch') {
+    padding-block: var(--space-1-5);
+  }
+
+  @include responsive.hover {
+    color: var(--theme-text-secondary);
+  }
+
+  &--on {
+    border-color: var(--theme-border);
+    background-color: var(--theme-surface-hover);
+    color: var(--theme-text-primary);
+
+    @include responsive.hover {
+      color: var(--theme-text-primary);
+    }
+  }
+}

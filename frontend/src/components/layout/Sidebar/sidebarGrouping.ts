@@ -1,7 +1,6 @@
 import type { Chat } from '@/types/chat.types';
 import type { SidebarGroupBy, SidebarStatusFilter } from '@/store/sidebarFilters';
 import type { WorkspaceBadge } from '@/hooks/queries/useSidebarChatLists';
-import { formatDayLabel } from '@/utils/date';
 
 export interface SidebarChatSection {
   key: string;
@@ -70,6 +69,26 @@ export function moveFolder(
   return next.every((k, index) => k === full[index]) ? null : next;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Today, Yesterday, This week (the 7 days before) and Last week, then one
+// group per month, so a long history reads as a few headers, not one per day.
+export function recencyBucket(date: Date, today: Date): { key: string; label: string } {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  // Rounded: a DST change makes a calendar day 23 or 25 hours long.
+  const daysAgo = Math.round((today.getTime() - day.getTime()) / DAY_MS);
+  if (daysAgo <= 0) return { key: 'today', label: 'Today' };
+  if (daysAgo === 1) return { key: 'yesterday', label: 'Yesterday' };
+  if (daysAgo < 7) return { key: 'this-week', label: 'This week' };
+  if (daysAgo < 14) return { key: 'last-week', label: 'Last week' };
+  const label = new Intl.DateTimeFormat(undefined, {
+    month: 'long',
+    year: day.getFullYear() !== today.getFullYear() ? 'numeric' : undefined,
+  }).format(day);
+  return { key: `${day.getFullYear()}-${day.getMonth()}`, label };
+}
+
 // Always returns a sections list so the JSX renders one shape — ungrouped is a
 // single headerless section. Groups keep the flat list's recency order:
 // date and workspace groups appear in order of their most recent chat (for
@@ -85,25 +104,14 @@ export function buildRecentChatSections({
   folderOrder,
 }: GroupingContext): SidebarChatSection[] {
   if (groupBy === 'date') {
-    const groups = new Map<number, SidebarChatSection>();
+    const groups = new Map<string, SidebarChatSection>();
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
     for (const chat of visibleRecentChats) {
-      const chatDate = new Date(chat.updated_at);
-      chatDate.setHours(0, 0, 0, 0);
-      const key = chatDate.getTime();
+      const { key, label } = recencyBucket(new Date(chat.updated_at), today);
       let group = groups.get(key);
       if (!group) {
-        const label =
-          key === today.getTime()
-            ? 'Today'
-            : key === yesterday.getTime()
-              ? 'Yesterday'
-              : formatDayLabel(chatDate, today);
-        group = { key: String(key), label, chats: [] };
+        group = { key, label, chats: [] };
         groups.set(key, group);
       }
       group.chats.push(chat);

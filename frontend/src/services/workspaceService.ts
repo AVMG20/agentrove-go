@@ -80,6 +80,13 @@ async function getBox(refresh = false): Promise<BoxInfo> {
   });
 }
 
+async function startBox(): Promise<BoxInfo> {
+  return serviceCall(async () => {
+    const response = await apiClient.post<BoxInfo>('/workspaces/box/start');
+    return ensureResponse(response, 'Failed to start the box');
+  });
+}
+
 // reset also discards the box's system layer (apt packages); home and
 // projects live on the host and are kept.
 async function stopBox(reset = false): Promise<BoxInfo> {
@@ -102,6 +109,7 @@ async function pruneBox(): Promise<PruneBoxResult> {
 
 export const workspaceService = {
   getBox,
+  startBox,
   stopBox,
   pruneBox,
   getDiskUsage,

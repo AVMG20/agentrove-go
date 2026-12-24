@@ -29,10 +29,10 @@ func ids(ms []ModelInfo) (out []string) {
 
 func cliList(fable string) []CLIModel {
 	return []CLIModel{
-		{Value: "default", ResolvedModel: "claude-opus-5-5"},
-		{Value: "opus", ResolvedModel: "claude-opus-5-5"},
+		{Value: "default", ResolvedModel: "claude-opus-5-6"},
+		{Value: "opus", ResolvedModel: "claude-opus-5-6"},
 		{Value: "fable", ResolvedModel: fable, EffortLevels: []string{"low", "high"}},
-		{Value: "sonnet", ResolvedModel: "claude-sonnet-5-5"},
+		{Value: "sonnet", ResolvedModel: "claude-sonnet-5-6"},
 		{Value: "haiku", ResolvedModel: "claude-haiku-5-5"},
 	}
 }
@@ -51,9 +51,9 @@ func TestReportClaudeCLINewModel(t *testing.T) {
 	resetReported(t)
 	ReportClaudeCLI("2.1.400", cliList("claude-fable-5-3"))
 	want := []string{
-		"claude-opus-5-5", "claude-fable-5-3", "claude-sonnet-5-5", "claude-haiku-5-5",
+		"claude-opus-5-6", "claude-fable-5-3", "claude-sonnet-5-6", "claude-haiku-5-5",
 		"opus", "fable", "sonnet", "haiku",
-		"claude-fable-5-2 (legacy)", "claude-opus-5 (legacy)", "claude-fable-5-1 (legacy)", "claude-fable-5 (legacy)",
+		"claude-fable-5-2 (legacy)", "claude-opus-5-5 (legacy)", "claude-sonnet-5-5 (legacy)", "claude-opus-5 (legacy)", "claude-fable-5-1 (legacy)", "claude-fable-5 (legacy)",
 	}
 	if got := ids(Claude()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("picker = %v\nwant %v", got, want)
@@ -67,14 +67,14 @@ func TestReportClaudeCLINewModel(t *testing.T) {
 	}
 }
 
-func TestDefaultModelIsOpus55ForClaude(t *testing.T) {
+func TestDefaultModelIsOpus56ForClaude(t *testing.T) {
 	resetReported(t)
-	if got := DefaultModel(ProviderClaude); got != "claude-opus-5-5" {
+	if got := DefaultModel(ProviderClaude); got != "claude-opus-5-6" {
 		t.Fatalf("DefaultModel(claude) = %q", got)
 	}
 }
 
-func TestDefaultModelFallsBackToFirstWhenOpus55IsGone(t *testing.T) {
+func TestDefaultModelFallsBackToFirstWhenOpus56IsGone(t *testing.T) {
 	resetReported(t)
 	saved := ClaudeModels
 	t.Cleanup(func() { ClaudeModels = saved })

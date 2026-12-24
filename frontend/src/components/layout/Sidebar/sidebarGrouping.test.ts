@@ -59,26 +59,27 @@ describe('buildRecentChatSections date grouping', () => {
     ]);
   });
 
-  it('formats older dates and preserves the incoming recency order', () => {
-    const sameYear = new Date(2026, 5, 30, 12);
+  it('buckets the past two weeks, then groups by month in recency order', () => {
     const priorYear = new Date(2025, 11, 31, 12);
     const sections = groupByDate([
-      chat('same-year-newer', new Date(2026, 5, 30, 18)),
-      chat('same-year-older', sameYear),
+      chat('two-days', new Date(2026, 6, 10, 18)),
+      chat('six-days', new Date(2026, 6, 6, 9)),
+      chat('seven-days', new Date(2026, 6, 5, 12)),
+      chat('thirteen-days', new Date(2026, 5, 29, 12)),
+      chat('june', new Date(2026, 5, 28, 12)),
+      chat('june-older', new Date(2026, 5, 2, 12)),
       chat('prior-year', priorYear),
     ]);
 
     expect(sections.map(({ label, chats }) => [label, chats.map(({ id }) => id)])).toEqual([
+      ['This week', ['two-days', 'six-days']],
+      ['Last week', ['seven-days', 'thirteen-days']],
       [
-        new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(sameYear),
-        ['same-year-newer', 'same-year-older'],
+        new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, 5, 1)),
+        ['june', 'june-older'],
       ],
       [
-        new Intl.DateTimeFormat(undefined, {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }).format(priorYear),
+        new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(priorYear),
         ['prior-year'],
       ],
     ]);

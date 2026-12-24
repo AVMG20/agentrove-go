@@ -120,9 +120,10 @@ export const SidebarChatItem = memo(function SidebarChatItem({
           />
         </FloatingTooltip>
       }
-      subtitle={
-        activity ??
-        (workspaceBadge && <span className={styles.workspace}>{workspaceBadge.name}</span>)
+      subtitle={activity}
+      tag={
+        !activity &&
+        workspaceBadge && <span className={styles.workspace}>{workspaceBadge.name}</span>
       }
       timestamp={timestamp ?? getRelativeTime(chat.updated_at)}
       dropdownLabel="Chat options"

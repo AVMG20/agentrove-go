@@ -63,7 +63,7 @@ export function RecentChats({ chats, workspaceBadgeById, onChatSelect }: RecentC
               />
             );
           const workspaceBadge = workspaceBadgeById.get(chat.workspace_id);
-          const meta = [workspaceBadge?.name, modelLabel(chat)].filter(Boolean).join(' · ');
+          const model = modelLabel(chat);
           const baseTitle = stripMarkdownTitle(chat.title);
           const title =
             status === 'running' ? (lastToolTitleByChatId.get(chat.id) ?? baseTitle) : baseTitle;
@@ -73,19 +73,20 @@ export function RecentChats({ chats, workspaceBadgeById, onChatSelect }: RecentC
               type="button"
               variant="unstyled"
               onClick={() => onChatSelect(chat.id)}
-              className={styles.row}
+              className={styles.card}
             >
-              <FloatingTooltip
-                content={status ? CHAT_STATUS_LABEL[status] : ''}
-                className={styles.mark}
-              >
-                {mark}
-              </FloatingTooltip>
-              <span className={styles.text}>
-                <span className={styles.title}>{title}</span>
-                <span className={styles.meta}>{meta}</span>
+              <span className={styles.title}>{title}</span>
+              <span className={styles.meta}>
+                <FloatingTooltip
+                  content={status ? CHAT_STATUS_LABEL[status] : ''}
+                  className={styles.mark}
+                >
+                  {mark}
+                </FloatingTooltip>
+                {workspaceBadge && <span className={styles.project}>{workspaceBadge.name}</span>}
+                {model && <span className={styles.model}>{model}</span>}
+                <span className={styles.time}>{formatRelativeTime(chat.updated_at)}</span>
               </span>
-              <span className={styles.time}>{formatRelativeTime(chat.updated_at)}</span>
             </Button>
           );
         })}

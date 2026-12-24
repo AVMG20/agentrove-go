@@ -16,6 +16,8 @@ interface SidebarRowProps {
   leading?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
+  // Right-aligned meta before the time (the thread's project).
+  tag?: ReactNode;
   timestamp: string;
   dropdownLabel: string;
   onDropdownClick: (e: MouseEvent<HTMLButtonElement>) => void;
@@ -33,6 +35,7 @@ export function SidebarRow({
   leading,
   title,
   subtitle,
+  tag,
   timestamp,
   dropdownLabel,
   onDropdownClick,
@@ -63,6 +66,7 @@ export function SidebarRow({
         {title}
         {subtitle}
       </div>
+      {tag}
       <span className={styles.timestamp}>{timestamp}</span>
 
       {/* Laid over the end of the row on hover, so the title never reflows. */}

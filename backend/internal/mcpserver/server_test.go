@@ -138,7 +138,7 @@ func TestDispatch(t *testing.T) {
 			check: func(t *testing.T, out map[string]any) {
 				sc := out["result"].(map[string]any)["structuredContent"].(map[string]any)
 				models := sc["models"].([]any)
-				if len(models) == 0 || models[0].(map[string]any)["model_id"] != "claude-opus-5-5" {
+				if len(models) == 0 || models[0].(map[string]any)["model_id"] != "claude-opus-5-6" {
 					t.Fatalf("models: %v", models)
 				}
 			}},

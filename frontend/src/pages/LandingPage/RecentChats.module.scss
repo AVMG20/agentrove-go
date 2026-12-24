@@ -16,19 +16,27 @@
   padding: 0 var(--space-2) var(--space-1);
 }
 
+// Cards, two across from small screens up.
 .list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+
+  @include responsive.media('sm-up') {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-.row {
+.card {
   @include anim.transition-colors;
   display: flex;
-  width: 100%;
-  align-items: center;
-  gap: var(--space-3);
-  border-radius: var(--radius-lg);
-  padding: var(--space-2);
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  border-radius: var(--radius-xl);
+  background-color: var(--theme-surface-secondary);
+  padding: var(--space-3) var(--space-3-5);
   text-align: left;
 
   @include responsive.active((active, hover)) {
@@ -55,27 +63,42 @@
   color: var(--theme-accent);
 }
 
-.text {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-}
-
+// Two lines, so long titles still read; short ones keep the card height.
 .title {
   @include type.type-body;
-  @include type.type-overflow;
+  display: -webkit-box;
+  min-height: calc(2 * 1lh);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--theme-text-primary);
 }
 
 .meta {
   @include type.type-meta;
-  @include type.type-overflow;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--theme-text-tertiary);
 }
 
+.project {
+  @include type.type-overflow;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--theme-surface-hover);
+  padding: 0 var(--space-1-5);
+  color: var(--theme-text-secondary);
+}
+
+.model {
+  @include type.type-overflow;
+  min-width: 0;
+}
+
 .time {
-  @include type.type-meta;
+  margin-left: auto;
   flex-shrink: 0;
   color: var(--theme-text-quaternary);
 }

@@ -93,6 +93,13 @@ export const useBoxQuery = () => {
   });
 };
 
+export const useStartBoxMutation = createMutation<BoxInfo, Error, void>(
+  () => workspaceService.startBox(),
+  (queryClient, box) => {
+    queryClient.setQueryData(queryKeys.box, box);
+  },
+);
+
 export const useStopBoxMutation = createMutation<BoxInfo, Error, { reset?: boolean }>(
   ({ reset }) => workspaceService.stopBox(reset),
   (queryClient, box) => {

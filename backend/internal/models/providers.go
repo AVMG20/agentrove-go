@@ -129,8 +129,8 @@ func ValidModelFor(provider, id string) bool {
 // DefaultClaudeModel and DefaultEffort are what a chat starts on when nothing
 // else is chosen; the frontend's new-chat defaults match them.
 const (
-	DefaultClaudeModel = "claude-opus-5-5"
-	DefaultEffort      = "medium"
+	DefaultClaudeModel = "claude-opus-5-6"
+	DefaultEffort      = "high"
 )
 
 // DefaultModel is the model a provider's turns fall back to when the
