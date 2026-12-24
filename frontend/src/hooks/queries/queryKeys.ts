@@ -38,42 +38,11 @@ export const queryKeys = {
     // Under the git-diff prefix so every gitDiffAll invalidation refreshes it.
     gitDiffStats: (sandboxId?: string, cwd?: string) =>
       ['sandbox', sandboxId, 'git-diff', 'stats', cwd] as const,
-    gitFileBaseline: (sandboxId?: string, path?: string, cwd?: string) =>
-      ['sandbox', sandboxId, 'git-file-baseline', path, cwd] as const,
-    gitFileBaselineAll: (sandboxId?: string) =>
-      ['sandbox', sandboxId, 'git-file-baseline'] as const,
-    gitChangedPaths: (sandboxId?: string, cwd?: string) =>
-      ['sandbox', sandboxId, 'git-changed-paths', cwd] as const,
-    gitChangedPathsAll: (sandboxId?: string) =>
-      ['sandbox', sandboxId, 'git-changed-paths'] as const,
     gitBranches: (sandboxId?: string, cwd?: string) =>
       ['sandbox', sandboxId, 'git-branches', cwd] as const,
     gitBranchesAll: (sandboxId?: string) => ['sandbox', sandboxId, 'git-branches'] as const,
     gitRemoteUrl: (sandboxId?: string, cwd?: string) =>
       ['sandbox', sandboxId, 'git-remote-url', cwd] as const,
-    search: (
-      sandboxId: string | undefined,
-      query: string,
-      cwd: string | undefined,
-      caseSensitive: boolean = false,
-      regex: boolean = false,
-      wholeWord: boolean = false,
-      include: string = '',
-      exclude: string = '',
-    ) =>
-      [
-        'sandbox',
-        sandboxId,
-        'search',
-        query,
-        cwd,
-        caseSensitive,
-        regex,
-        wholeWord,
-        include,
-        exclude,
-      ] as const,
-    searchAll: (sandboxId?: string) => ['sandbox', sandboxId, 'search'] as const,
   },
   workspaces: ['workspaces'] as const,
   workspaceDiskUsage: ['workspaces', 'disk-usage'] as const,

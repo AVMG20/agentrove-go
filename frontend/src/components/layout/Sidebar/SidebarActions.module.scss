@@ -1,76 +1,61 @@
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
 @use '@/styles/globals/responsive' as responsive;
 
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: var(--space-2) var(--space-3) var(--space-1);
+  gap: var(--space-0-5);
+  padding: var(--space-1) var(--space-2);
 }
 
 .action {
   @include type.type-body;
   @include anim.transition-colors;
+  @include controls.focus-ring;
   display: flex;
   width: 100%;
+  min-height: var(--space-8);
   align-items: center;
   gap: var(--space-2);
   border-radius: var(--radius-md);
-  padding: var(--space-1-5) var(--space-2);
+  padding-inline: var(--space-2);
   color: var(--theme-text-secondary);
+
+  @include responsive.hover {
+    background-color: var(--theme-surface-hover);
+    color: var(--theme-text-primary);
+  }
 
   // Touch: the same finger-height cell as the thread rows below.
   @include responsive.media('touch') {
     @include type.type-large;
     min-height: var(--touch-target);
-    gap: var(--space-3);
-    padding-block: var(--space-2);
 
     @include responsive.active((active)) {
       background-color: var(--theme-surface-hover);
     }
   }
-
-  @include responsive.hover {
-    background-color: var(--theme-surface-hover);
-    color: var(--theme-text-primary);
-
-    .kbd {
-      opacity: 1;
-    }
-  }
-
-  &:focus-visible .kbd {
-    opacity: 1;
-  }
 }
 
-// Desktop: "New thread" is the sidebar's one primary action, a raised button
-// on the chrome with its shortcut on show.
+// The sidebar's one main action, a plane above it.
 .action--primary {
-  --primary-fill: var(--theme-surface);
-  --primary-fill-hover: var(--theme-surface);
+  background-color: var(--theme-surface-tertiary);
+  color: var(--theme-text-primary);
+  font-weight: 500;
 
-  :global([data-theme='dark']) & {
-    --primary-fill: var(--theme-surface-tertiary);
-    --primary-fill-hover: var(--theme-surface-hover);
+  :global([data-theme='light']) & {
+    background-color: var(--theme-surface);
+    box-shadow: var(--shadow-sm);
   }
 
-  @include responsive.media('desktop') {
-    margin-bottom: var(--space-1);
-    border: 1px solid var(--theme-border);
-    background-color: var(--primary-fill);
-    color: var(--theme-text-primary);
-    box-shadow: var(--shadow-xs);
+  @include responsive.hover {
+    background-color: var(--theme-surface-active);
 
-    @include responsive.hover {
-      border-color: var(--theme-border-secondary);
-      background-color: var(--primary-fill-hover);
-    }
-
-    .kbd {
-      opacity: 1;
+    :global([data-theme='light']) & {
+      background-color: var(--theme-surface);
+      box-shadow: var(--shadow-medium);
     }
   }
 }
@@ -86,11 +71,17 @@
   text-align: left;
 }
 
-// Shortcut hint — revealed on hover so the resting sidebar stays quiet
 .kbd {
   @include type.type-meta;
   font-family: var(--font-sans);
   color: var(--theme-text-quaternary);
-  opacity: 0;
-  transition: opacity var(--duration-fast);
+
+  .action--primary & {
+    color: var(--theme-text-tertiary);
+  }
+
+  // No keyboard to press it on.
+  @include responsive.media('touch') {
+    display: none;
+  }
 }

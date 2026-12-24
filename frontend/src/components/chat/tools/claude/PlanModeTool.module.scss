@@ -1,18 +1,17 @@
 @use '@/styles/globals/typography' as type;
 
 .card {
-  overflow: hidden;
+  // Amber edge, as on a permission prompt: the agent is waiting on you.
+  border-left: 3px solid var(--theme-warning);
   border-radius: var(--radius-lg);
-  border: 1px solid var(--theme-border);
-  background-color: var(--theme-surface-tertiary);
+  background-color: var(--theme-surface-secondary);
 }
 
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--theme-border);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4) 0;
 }
 
 .header-left {
@@ -44,22 +43,16 @@
 }
 
 .card-body {
-  // TODO(refactor): no spacing token for viewport-relative max-height
-  max-height: 50vh;
+  max-height: 60vh;
   overflow-y: auto;
-  padding: var(--space-3);
-}
-
-.description {
-  @include type.type-default;
-  color: var(--theme-text-secondary);
+  padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
 .plan-box {
   overflow: auto;
   border-radius: var(--radius-md);
-  padding: var(--space-1-5) var(--space-2);
-  @include type.type-default;
+  padding: var(--space-3) var(--space-4);
+  @include type.type-body;
   background-color: rgb(0 0 0 / 0.05);
 
   :global([data-theme='dark']) & {
@@ -71,17 +64,12 @@
   margin-top: var(--space-3);
 }
 
-// 'prose'/'prose-sm'/'max-w-none'/'dark:prose-invert' come from the Tailwind Typography
-// plugin (tailwind.config.js) — no SCSS token exists for its nested markdown ruleset, and
-// config edits are out of scope for this migration, so those stay literal Tailwind classes.
 .plan-prose {
   color: var(--theme-text-primary);
 }
 
 .permissions-label {
   @include type.type-meta(500);
-  letter-spacing: 0.025em;
-  text-transform: uppercase;
   color: var(--theme-text-tertiary);
 }
 

@@ -1,4 +1,3 @@
-import clsx from 'clsx';
 import { Zap } from 'lucide-react';
 import type { Chat } from '@/types/chat.types';
 import { useStreamStore } from '@/store/streamStore';
@@ -11,7 +10,7 @@ import type { WorkspaceBadge } from '@/hooks/queries/useSidebarChatLists';
 import { ChatStatusDot } from '@/components/ui/ChatStatusDot/ChatStatusDot';
 import { ProviderIcon } from '@/components/ui/icons/ProviderIcon';
 import { chatStatusTone, CHAT_STATUS_LABEL } from '@/utils/message';
-import { AsciiSpinner } from '@/components/ui/AsciiSpinner/AsciiSpinner';
+import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
 import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import styles from './RecentChats.module.scss';
@@ -39,7 +38,7 @@ export function RecentChats({ chats, workspaceBadgeById, onChatSelect }: RecentC
 
   return (
     <div className={styles.recents}>
-      <div className={styles.header}>Jump back in</div>
+      <h2 className={styles.header}>Recent threads</h2>
       <div className={styles.list}>
         {chats.slice(0, MAX_RECENT_CHATS).map((chat) => {
           // Same tone order as sidebar/tabs; no open chat, so unread is never suppressed.
@@ -49,32 +48,20 @@ export function RecentChats({ chats, workspaceBadgeById, onChatSelect }: RecentC
             completed: completedChatIds.has(chat.id),
             unread: chat.unread,
           });
-          // As in the sidebar: the provider's icon (a bolt for automation runs),
-          // a spinner in its place while running, else the status dot on its corner.
-          const statusSlot = (
-            <span className={styles['status-slot']}>
-              {status === 'running' ? (
-                <AsciiSpinner className={styles.spinner} />
-              ) : chat.automation_id ? (
-                <Zap
-                  aria-hidden
-                  className={clsx(styles['provider-icon'], styles['automation-icon'])}
-                />
-              ) : (
-                <ProviderIcon
-                  provider={chat.session_agent_kind ?? chat.provider}
-                  className={styles['provider-icon']}
-                />
-              )}
-              {status && status !== 'running' && (
-                <ChatStatusDot
-                  tone={status}
-                  className={styles['status-corner']}
-                  ringClassName={styles['status-ring']}
-                />
-              )}
-            </span>
-          );
+          // As in the sidebar: one mark, and none on an idle thread.
+          const mark =
+            status === 'running' ? (
+              <Spinner size="xs" className={styles.spinner} />
+            ) : status ? (
+              <ChatStatusDot tone={status} />
+            ) : chat.automation_id ? (
+              <Zap aria-hidden className={styles.icon} />
+            ) : (
+              <ProviderIcon
+                provider={chat.session_agent_kind ?? chat.provider}
+                className={styles.icon}
+              />
+            );
           const workspaceBadge = workspaceBadgeById.get(chat.workspace_id);
           const meta = [workspaceBadge?.name, modelLabel(chat)].filter(Boolean).join(' · ');
           const baseTitle = stripMarkdownTitle(chat.title);
@@ -88,11 +75,12 @@ export function RecentChats({ chats, workspaceBadgeById, onChatSelect }: RecentC
               onClick={() => onChatSelect(chat.id)}
               className={styles.row}
             >
-              {status ? (
-                <FloatingTooltip content={CHAT_STATUS_LABEL[status]}>{statusSlot}</FloatingTooltip>
-              ) : (
-                statusSlot
-              )}
+              <FloatingTooltip
+                content={status ? CHAT_STATUS_LABEL[status] : ''}
+                className={styles.mark}
+              >
+                {mark}
+              </FloatingTooltip>
               <span className={styles.text}>
                 <span className={styles.title}>{title}</span>
                 <span className={styles.meta}>{meta}</span>

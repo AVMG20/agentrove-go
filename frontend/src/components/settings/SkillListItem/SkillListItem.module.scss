@@ -1,14 +1,7 @@
-@use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/responsive' as responsive;
 @use '@/styles/globals/animations' as anim;
 @use '@/styles/globals/controls' as controls;
-
-.skill-list-item {
-  border: 1px solid colors.theme-color('border', 0.5);
-  border-radius: var(--radius-lg);
-  padding: var(--space-3) var(--space-4);
-}
 
 .header {
   display: flex;
@@ -26,7 +19,7 @@
 }
 
 .title {
-  @include type.type-default(500);
+  @include type.type-body(500);
   @include type.type-overflow;
   color: var(--theme-text-primary);
 }
@@ -72,7 +65,7 @@
 
 .description {
   @include type.type-default;
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   color: var(--theme-text-tertiary);
 }
 

@@ -200,7 +200,6 @@ export function AutomationEditDialog({
                 onModelChange={(modelId) => onChange('model_id', modelId)}
                 agentKind="enabled"
                 dropdownPosition="bottom"
-                compact={false}
               />
             </div>
 

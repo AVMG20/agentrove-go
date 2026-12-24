@@ -325,21 +325,10 @@ async function askAboutCode(
   validateRequired(modelId, 'Model ID');
 
   return serviceCall(async () => {
-    // Chat-text selections have no file/line — leave location fields unset.
-    const location =
-      'kind' in selection
-        ? {}
-        : {
-            file_path: selection.path,
-            language: selection.languageId,
-            start_line: selection.startLine,
-            end_line: selection.endLine,
-          };
     const response = await apiClient.post<{ answer: string }>(`/chat/chats/${chatId}/ask-code`, {
       question,
       code: selection.text,
       model_id: modelId,
-      ...location,
     });
 
     return ensureResponse(response, 'Failed to answer question').answer;

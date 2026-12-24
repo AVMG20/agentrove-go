@@ -38,8 +38,8 @@ export interface DropdownProps<T> {
   onSelect: (item: T) => void;
   renderItem?: (item: T, isSelected: boolean) => ReactNode;
   leftIcon?: ComponentType<SVGProps<SVGSVGElement>>;
-  // Keep the icon next to the label on wider screens too, instead of using it
-  // only as the compact stand-in for the label.
+  // Show the icon beside the label in a text trigger on desktop too, not only
+  // on a phone's chips.
   keepIcon?: boolean;
   // CSS width for the panel (e.g. '10rem'), not a class name
   width?: string;
@@ -48,8 +48,6 @@ export interface DropdownProps<T> {
   itemsClassName?: string;
   dropdownPosition?: DropdownPosition;
   disabled?: boolean;
-  compactOnMobile?: boolean;
-  forceCompact?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
   searchVariant?: 'boxed' | 'underline';
@@ -145,8 +143,6 @@ const Dropdown = memo(function Dropdown<T>({
   itemsClassName,
   dropdownPosition = 'bottom',
   disabled = false,
-  compactOnMobile = false,
-  forceCompact = false,
   searchable = false,
   searchPlaceholder = 'Search...',
   searchVariant = 'boxed',
@@ -233,14 +229,6 @@ const Dropdown = memo(function Dropdown<T>({
   };
 
   const displayItems = normalizeToGrouped(items, searchQuery);
-
-  const showIconOnly = (compactOnMobile || forceCompact) && LeftIcon;
-  // Visibility lives on the tooltip wrapper (the flex item) so a hidden label doesn't
-  // leave a zero-width slot that still consumes the trigger's gap in compact mode.
-  const labelSlotClass = clsx(
-    styles['label-slot'],
-    showIconOnly && (forceCompact ? styles['label-slot--hidden'] : styles['label-slot--compact']),
-  );
 
   const triggerLabel = getItemShortLabel ? getItemShortLabel(value) : getItemLabel(value);
 
@@ -386,31 +374,18 @@ const Dropdown = memo(function Dropdown<T>({
           triggerClassName,
         )}
       >
-        {LeftIcon && (triggerVariant === 'text' ? showIconOnly : true) && (
-          <LeftIcon
-            className={clsx(
-              styles['trigger-icon'],
-              !forceCompact &&
-                !keepIcon &&
-                triggerVariant !== 'toolbar' &&
-                styles['trigger-icon--responsive'],
-            )}
-          />
+        {LeftIcon && (triggerVariant !== 'text' || keepIcon || isMobile) && (
+          <LeftIcon className={styles['trigger-icon']} />
         )}
-        <FloatingTooltip content={isOpen ? '' : triggerLabel} className={labelSlotClass}>
+        <FloatingTooltip content={isOpen ? '' : triggerLabel} className={styles['label-slot']}>
           <span className={styles['trigger-label']}>{triggerLabel}</span>
         </FloatingTooltip>
         {!disabled && (
           <ChevronDown
             className={clsx(
               styles.chevron,
-              // Text triggers (the composer footer) only show it on desktop.
-              triggerVariant === 'text'
-                ? styles['chevron--text']
-                : showIconOnly &&
-                    !forceCompact &&
-                    triggerVariant !== 'toolbar' &&
-                    styles['chevron--responsive'],
+              // Text triggers (the composer) only show it on desktop.
+              triggerVariant === 'text' && styles['chevron--text'],
               isOpen && stateClasses.OPEN,
             )}
           />

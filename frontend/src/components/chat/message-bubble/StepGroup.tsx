@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { ChevronRight } from 'lucide-react';
-import { AsciiSpinner } from '@/components/ui/AsciiSpinner/AsciiSpinner';
+import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import styles from './StepGroup.module.scss';
 
@@ -28,7 +28,7 @@ export function StepGroup({ label, isLive, action, children }: StepGroupProps) {
         aria-expanded={isExpanded}
         className={styles['step-button']}
       >
-        {isLive && <AsciiSpinner className={styles['step-spinner']} />}
+        {isLive && <Spinner size="xs" className={styles['step-spinner']} />}
         <span className={styles['step-label']}>{label}</span>
         {showAction && <span className={styles['step-action']}>{action}</span>}
         <ChevronRight

@@ -1,9 +1,9 @@
 @use '@/styles/globals/typography' as type;
 
 .item-title {
-  @include type.type-default(500);
+  @include type.type-body(500);
   @include type.type-overflow;
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   color: var(--theme-text-primary);
 }
 

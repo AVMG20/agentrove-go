@@ -1,0 +1,268 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
+@use '@/styles/globals/responsive' as responsive;
+@use '@/styles/globals/zlayer' as z;
+
+// Sticks while its diff scrolls by, so the file you're reading stays named.
+.header {
+  @include z.z('raised');
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--theme-border);
+  background-color: var(--theme-surface);
+  padding-right: var(--space-2);
+
+  @include responsive.hover {
+    background-color: var(--theme-surface-secondary);
+  }
+}
+
+.toggle {
+  @include controls.focus-ring(2px);
+  display: flex;
+  min-width: 0;
+  min-height: var(--space-10);
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  text-align: left;
+
+  @include responsive.media('touch') {
+    min-height: var(--touch-target);
+  }
+}
+
+.chevron {
+  height: var(--space-4);
+  width: var(--space-4);
+  flex-shrink: 0;
+  color: var(--theme-text-quaternary);
+  transition: transform var(--duration-fast) var(--easing-out);
+
+  &--open {
+    transform: rotate(90deg);
+  }
+}
+
+.status {
+  @include type.type-mono(0.75rem, 1rem, 600);
+  width: var(--space-3);
+  flex-shrink: 0;
+  text-align: center;
+
+  &--added {
+    color: var(--theme-success);
+  }
+
+  &--modified {
+    color: var(--theme-warning);
+  }
+
+  &--deleted {
+    color: var(--theme-error);
+  }
+
+  &--renamed {
+    color: var(--theme-info);
+  }
+}
+
+.path {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+
+  // Narrow pane: the folder goes under the name instead of being squeezed out.
+  @container changes (max-width: 30rem) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+}
+
+.name {
+  @include type.type-body(500);
+  @include type.type-overflow;
+  flex-shrink: 0;
+  max-width: 100%;
+  color: var(--theme-text-primary);
+}
+
+.directory {
+  @include type.type-meta;
+  @include type.type-overflow;
+  min-width: 0;
+  color: var(--theme-text-tertiary);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.stats {
+  @include type.type-default;
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.additions {
+  color: var(--theme-success);
+}
+
+.deletions {
+  color: var(--theme-error);
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: var(--space-1);
+}
+
+.action {
+  height: var(--space-7);
+  width: var(--space-7);
+  @include controls.touch-icon-button('svg', 1.125rem);
+
+  // Two 44px targets would leave a phone no room for the file's name.
+  @include responsive.media('touch') {
+    width: var(--space-10);
+    min-width: var(--space-10);
+  }
+
+  svg {
+    height: var(--space-3-5);
+    width: var(--space-3-5);
+  }
+}
+
+.diff {
+  @include type.type-mono(0.75rem, 1.25rem);
+  border-bottom: 1px solid var(--theme-border);
+  padding-block: var(--space-1);
+}
+
+.hunk {
+  @include type.type-meta;
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--theme-text-quaternary);
+
+  span {
+    flex-shrink: 0;
+  }
+
+  code {
+    @include type.type-overflow;
+  }
+}
+
+.line {
+  display: flex;
+  align-items: stretch;
+
+  &--add {
+    background-color: var(--diff-add-bg);
+  }
+
+  &--del {
+    background-color: var(--diff-del-bg);
+  }
+
+  mark {
+    border-radius: 2px;
+    background-color: transparent;
+    color: inherit;
+  }
+
+  &--add mark {
+    background-color: var(--diff-add-strong);
+  }
+
+  &--del mark {
+    background-color: var(--diff-del-strong);
+  }
+}
+
+.number {
+  width: var(--space-11);
+  flex-shrink: 0;
+  padding-right: var(--space-2);
+  text-align: right;
+  color: var(--theme-text-quaternary);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+
+  .line--add &,
+  .line--del & {
+    color: var(--theme-text-secondary);
+  }
+
+  // Room for one column only: the line's own number, whichever side it is on.
+  &--old {
+    @container changes (max-width: 40rem) {
+      display: none;
+    }
+  }
+
+  &--new {
+    .line--del & {
+      @container changes (min-width: 40.01rem) {
+        visibility: hidden;
+      }
+    }
+  }
+}
+
+.marker {
+  width: var(--space-4);
+  flex-shrink: 0;
+  user-select: none;
+
+  .line--add & {
+    color: var(--theme-success);
+  }
+
+  .line--del & {
+    color: var(--theme-error);
+  }
+}
+
+// Long lines wrap: nothing to scroll sideways for, on any width.
+.text {
+  min-width: 0;
+  flex: 1;
+  padding-right: var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  @include type.type-default;
+  border-bottom: 1px solid var(--theme-border);
+  padding: var(--space-3) var(--space-10);
+  color: var(--theme-text-tertiary);
+}
+
+.more {
+  @include type.type-default(500);
+  @include anim.transition-colors;
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-3);
+  color: var(--theme-accent);
+
+  @include responsive.hover {
+    background-color: var(--theme-surface-secondary);
+  }
+}

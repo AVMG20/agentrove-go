@@ -9,11 +9,6 @@
   overflow: hidden;
   background-color: var(--theme-surface);
 
-  // Desktop: the sidebar and title bar are one chrome frame around the page.
-  @include responsive.media('desktop') {
-    background-color: var(--theme-surface-chrome);
-  }
-
   // Phone in landscape: keep content clear of the notch side.
   @include responsive.media('mobile') {
     padding-left: var(--safe-area-left);
@@ -96,16 +91,6 @@
   // to the window and no pull-to-refresh.
   overscroll-behavior-y: contain;
   background-color: var(--theme-surface);
-
-  // Desktop: the page is a sheet inset in the chrome, its edge drawn by a
-  // hairline and a soft shadow rather than a line across the whole window.
-  // The overflow above clips its views (terminal, editor) to the corners.
-  @include responsive.media('desktop') {
-    margin: 0 var(--space-2) var(--space-2);
-    border: 1px solid var(--theme-border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-xs);
-  }
 
   // The tab bar below sits on the home-indicator inset, so the page doesn't.
   &--above-tab-bar {

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, Suspense, useEffect } from 'react';
 import clsx from 'clsx';
 import { useMatch } from 'react-router-dom';
 import { TitleBar } from '@/components/layout/TitleBar/TitleBar';
@@ -10,7 +10,10 @@ import { useDrawerSwipe } from '@/hooks/useDrawerSwipe';
 import { isMobileViewport, useIsMobile } from '@/hooks/useIsMobile';
 import { useMountEffect } from '@/hooks/useMountEffect';
 import { useKeyboardViewport } from '@/hooks/useKeyboardViewport';
+import { lazyNamed } from '@/utils/lazyNamed';
 import styles from './Layout.module.scss';
+
+const FileViewer = lazyNamed(() => import('@/components/file-viewer/FileViewer'), 'FileViewer');
 
 function useSidebarWidthVar() {
   useEffect(() => {
@@ -70,6 +73,7 @@ function useEscapeClosesDrawer(active: boolean) {
 export function Layout({ children }: { children: ReactNode }) {
   const sidebarOpen = useUIStore((state) => state.sidebarOpen);
   const isMobile = useIsMobile();
+  const isFileOpen = useUIStore((state) => state.openedFile !== null);
   // Pages with workspace views (chat, new thread) get the phone tab bar.
   const isChat = useMatch('/chat/:chatId') != null;
   const isLanding = useMatch('/') != null;
@@ -120,6 +124,12 @@ export function Layout({ children }: { children: ReactNode }) {
         </main>
         {showTabBar && <MobileTabBar />}
       </div>
+
+      {isFileOpen && (
+        <Suspense fallback={null}>
+          <FileViewer />
+        </Suspense>
+      )}
     </div>
   );
 }

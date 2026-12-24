@@ -89,7 +89,7 @@ export function SessionsSettingsTab() {
           {sessions.map((session) => {
             const DeviceIcon = isMobileUserAgent(session.user_agent) ? Smartphone : Monitor;
             return (
-              <li key={session.id} className={styles.card}>
+              <li key={session.id} className={styles.item}>
                 <DeviceIcon className={styles['device-icon']} aria-hidden="true" />
                 <div className={styles['card-content']}>
                   <div className={styles['item-header']}>

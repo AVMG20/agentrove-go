@@ -36,10 +36,10 @@ describe('MobileTabBar', () => {
     const toggleView = vi.fn();
     vi.spyOn(useUIStore, 'getState').mockReturnValue({ ...useUIStore.getState(), toggleView });
     render(<MobileTabBar />);
-    fireEvent.click(tab('Files'));
+    fireEvent.click(tab('Terminal'));
     fireEvent.click(tab('Chat'));
     expect(toggleView.mock.calls).toEqual([
-      ['editor', false],
+      ['terminal', false],
       ['agent', false],
     ]);
   });
@@ -48,6 +48,6 @@ describe('MobileTabBar', () => {
     browserAvailable = false;
     render(<MobileTabBar />);
     expect(screen.queryByRole('button', { name: 'Browser' })).toBeNull();
-    expect(screen.getAllByRole('button')).toHaveLength(4);
+    expect(screen.getAllByRole('button')).toHaveLength(3);
   });
 });

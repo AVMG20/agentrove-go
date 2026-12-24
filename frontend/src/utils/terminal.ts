@@ -2,11 +2,11 @@ import type { ITerminalOptions } from '@xterm/xterm';
 import type { ISearchDecorationOptions } from '@xterm/addon-search';
 import type { ResolvedTheme } from '@/types/ui.types';
 
-// xterm paints its own canvas, so it can't read surface-secondary CSS vars.
-// Light/dark shades mirrored from globals.css.
+// xterm paints its own canvas, so it can't read the surface CSS vars.
+// Mirrors --surface and --text-primary in styles/globals/_colors.scss.
 const SURFACE = {
-  light: { background: '#fafafa', foreground: '#27272a' },
-  dark: { background: '#121214', foreground: '#e4e4e7' },
+  light: { background: '#ffffff', foreground: '#181a1f' },
+  dark: { background: '#1b1c20', foreground: '#eeeff2' },
 } as const;
 
 // Built-in ANSI 16 assumes dark bg — light canvas makes white/yellow near-invisible.
@@ -37,7 +37,7 @@ export const buildTerminalTheme = (mode: ResolvedTheme): ITerminalOptions['theme
     background,
     foreground,
     cursor: foreground,
-    cursorAccent: isDark ? '#0a0a0a' : '#ffffff',
+    cursorAccent: isDark ? '#1b1c20' : '#ffffff',
     selectionBackground: isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.15)',
     selectionInactiveBackground: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)',
     ...(isDark ? null : LIGHT_ANSI),
@@ -49,10 +49,10 @@ export const buildSearchDecorations = (mode: ResolvedTheme): ISearchDecorationOp
   // background solid, so the grays must keep the theme foreground readable.
   const isDark = mode === 'dark';
   return {
-    matchBackground: isDark ? '#3f3f46' : '#d4d4d8',
+    matchBackground: isDark ? '#44474f' : '#d4d7de',
     activeMatchBackground: isDark ? '#71717a' : '#a1a1aa',
     matchOverviewRuler: isDark ? '#71717a' : '#a1a1aa',
-    activeMatchColorOverviewRuler: isDark ? '#e4e4e7' : '#27272a',
+    activeMatchColorOverviewRuler: isDark ? '#eeeff2' : '#181a1f',
   };
 };
 

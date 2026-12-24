@@ -313,10 +313,9 @@ export function SettingsPage() {
         isOpen={isDeleteAllDialogOpen}
         onClose={() => setIsDeleteAllDialogOpen(false)}
         onConfirm={confirmDeleteAllChats}
-        title="Delete All Chats"
-        message="Are you sure you want to delete all chats? This action cannot be undone."
-        confirmLabel="Delete All"
-        cancelLabel="Cancel"
+        title="Delete all threads?"
+        message="Every thread and its history is deleted for good. This can't be undone."
+        confirmLabel="Delete all"
       />
 
       {/* Search and the command palette work here too; no chat is in scope. */}

@@ -1,0 +1,66 @@
+@use '@/styles/globals/typography' as type;
+
+.document {
+  width: 100%;
+  max-width: calc(var(--chat-measure) + var(--space-12));
+  margin-inline: auto;
+  padding: var(--space-6);
+}
+
+// The page or PDF brings its own background; white is what both assume.
+.page {
+  width: 100%;
+  flex: 1;
+  background-color: white;
+}
+
+.image {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+
+  img {
+    max-height: 100%;
+    object-fit: contain;
+  }
+}
+
+.sheets {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.table {
+  @include type.type-default;
+  width: max-content;
+  min-width: 100%;
+
+  th,
+  td {
+    max-width: 28rem;
+    border-bottom: 1px solid var(--theme-border);
+    padding: var(--space-2) var(--space-4);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    background-color: var(--theme-surface-secondary);
+    font-weight: 500;
+    color: var(--theme-text-primary);
+  }
+
+  td {
+    color: var(--theme-text-secondary);
+  }
+}
+
+.more {
+  @include type.type-meta;
+  padding: var(--space-3) var(--space-4);
+  color: var(--theme-text-tertiary);
+}

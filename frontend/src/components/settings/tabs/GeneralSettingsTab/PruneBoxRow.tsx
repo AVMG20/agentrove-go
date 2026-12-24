@@ -46,7 +46,7 @@ export function PruneBoxRow() {
   return (
     <div className={styles['data-row']}>
       <div className={styles['pref-text']}>
-        <h3 className={styles['setting-title']}>Prune Box</h3>
+        <h4 className={styles['setting-title']}>Prune box</h4>
         <p className={styles['field-desc']}>
           Reset your box to nearly clean: installed packages, toolchains and project files go;
           configs, logins and threads stay.

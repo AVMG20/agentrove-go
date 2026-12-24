@@ -41,11 +41,11 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'projects', label: 'Projects', icon: FolderOpen },
   { id: 'skills', label: 'Skills', icon: Zap },
   { id: 'personas', label: 'Personas', icon: UserCircle },
-  { id: 'stream-actions', label: 'Stream Actions', icon: GitBranch },
+  { id: 'stream-actions', label: 'Stream actions', icon: GitBranch },
   { id: 'automations', label: 'Automations', icon: Clock },
   { id: 'artifacts', label: 'Artifacts', icon: AppWindow },
   { id: 'archived', label: 'Archived', icon: Archive },
-  { id: 'env-vars', label: 'Env Variables', icon: Key },
+  { id: 'env-vars', label: 'Env variables', icon: Key },
   { id: 'instructions', label: 'Instructions', icon: ScrollText },
   { id: 'sessions', label: 'Sessions', icon: MonitorSmartphone },
 ];

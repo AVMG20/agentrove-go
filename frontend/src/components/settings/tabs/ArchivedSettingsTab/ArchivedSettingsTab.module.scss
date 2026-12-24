@@ -3,9 +3,9 @@
 @use '@/styles/globals/responsive' as responsive;
 
 .item-title {
-  @include type.type-default(500);
+  @include type.type-body(500);
   @include type.type-overflow;
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   color: var(--theme-text-primary);
 }
 
@@ -14,7 +14,7 @@
   text-decoration: none;
 
   @include responsive.hover {
-    color: var(--accent);
+    color: var(--theme-accent);
     text-decoration: underline;
     text-underline-offset: 3px;
   }

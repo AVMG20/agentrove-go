@@ -9,7 +9,7 @@
 
 // Padding, not margin, so the gap between folders is still a drop zone
 .group + .group {
-  padding-top: var(--space-2);
+  padding-top: var(--space-3);
 }
 
 .group--dragging {
@@ -22,8 +22,8 @@
   content: '';
   pointer-events: none;
   position: absolute;
-  left: calc(var(--space-2) * -1);
-  right: calc(var(--space-2) * -1);
+  left: 0;
+  right: 0;
   height: 2px;
   border-radius: var(--radius-full);
   background-color: var(--theme-accent);
@@ -33,7 +33,7 @@
   top: -1px;
 
   .group + & {
-    top: calc(var(--space-1) - 1px);
+    top: calc(var(--space-1-5) - 1px);
   }
 }
 
@@ -44,7 +44,6 @@
 .header {
   position: relative;
   display: flex;
-  margin-inline: calc(var(--space-2) * -1);
   align-items: center;
   border-radius: var(--radius-md);
 
@@ -70,7 +69,7 @@
 }
 
 .toggle {
-  @include type.type-default(500);
+  @include type.type-default(600);
   @include controls.focus-ring;
   @include anim.transition-colors;
   display: flex;
@@ -209,31 +208,6 @@
       &:not(:has([data-row-action]:active)) {
         background-color: var(--theme-surface-hover);
       }
-    }
-  }
-}
-
-// Rows sit one step in from the folder so the hierarchy reads at a glance
-.body {
-  padding-left: var(--space-3);
-
-  // Desktop: a guide line drops from the folder icon down the side of its
-  // threads, so where one project ends and the next begins is obvious.
-  @include responsive.media('desktop') {
-    position: relative;
-    padding-left: var(--space-4);
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: var(--space-0-5);
-      bottom: var(--space-0-5);
-      // Under the centre of the 16px folder icon.
-      left: calc(var(--space-2) - 1px);
-      width: 1px;
-      border-radius: var(--radius-full);
-      background-color: var(--theme-border);
-      pointer-events: none;
     }
   }
 }

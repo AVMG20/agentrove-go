@@ -1,20 +1,17 @@
-import clsx from 'clsx';
-import { AlertCircle, Check, CheckCircle, X, XCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/primitives/Button/Button';
-import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
 import type { PermissionOption } from '@/types/chat.types';
 import styles from './ApprovalFooter.module.scss';
 
-// Agent-agnostic outcome lines that reinforce the server-provided title.
-const KIND_SUBTITLES: Record<PermissionOption['kind'], string> = {
-  allow_once: 'Proceed with this request.',
-  allow_always: "Allow and don't ask again.",
-  reject_once: 'Reject this request.',
-  reject_always: "Reject and don't ask again.",
-};
-
-const ALLOW_PRIORITY: PermissionOption['kind'][] = ['allow_once', 'allow_always'];
-const REJECT_PRIORITY: PermissionOption['kind'][] = ['reject_once', 'reject_always'];
+// The plain answer first, then the ones that also decide for later.
+const PRIORITY: PermissionOption['kind'][] = [
+  'allow_once',
+  'allow_always',
+  'reject_once',
+  'reject_always',
+];
+const byPriority = (a: PermissionOption, b: PermissionOption) =>
+  PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind);
 
 interface PermissionApprovalButtonsProps {
   allowOptions: PermissionOption[];
@@ -33,130 +30,42 @@ export function PermissionApprovalButtons({
   isLoading,
   error,
 }: PermissionApprovalButtonsProps) {
-  const sortedAllow = sortByPriority(allowOptions, ALLOW_PRIORITY);
-  const sortedReject = sortByPriority(rejectOptions, REJECT_PRIORITY);
-  // Group labels only when there's a real Allow/Reject choice (skip single-option plan mode).
-  const showGroupLabels = sortedAllow.length + sortedReject.length > 2;
-  const primaryAllowId = sortedAllow[0]?.option_id ?? null;
-
   return (
-    <div className={styles['approval-footer']}>
+    <div className={styles.footer}>
       {error && (
-        <div className={styles.error}>
+        <p className={styles.error}>
           <AlertCircle className={styles['error-icon']} />
-          <span>{error}</span>
-        </div>
+          {error}
+        </p>
       )}
-
-      {sortedAllow.length > 0 && (
-        <>
-          {showGroupLabels && <GroupLabel kind="allow" />}
-          {sortedAllow.map((opt) => (
-            <OptionRow
-              key={opt.option_id}
-              option={opt}
-              isPrimary={opt.option_id === primaryAllowId}
-              onClick={() => onApprove(opt.option_id)}
-              disabled={isLoading}
-            />
-          ))}
-        </>
-      )}
-
-      {sortedAllow.length > 0 && sortedReject.length > 0 && <div className={styles.divider} />}
-
-      {sortedReject.length > 0 && (
-        <>
-          {showGroupLabels && <GroupLabel kind="reject" />}
-          {sortedReject.map((opt) => (
-            <OptionRow
-              key={opt.option_id}
-              option={opt}
-              isPrimary={false}
-              onClick={() => onReject(opt.option_id)}
-              disabled={isLoading}
-            />
-          ))}
-        </>
-      )}
-    </div>
-  );
-}
-
-function sortByPriority(
-  options: PermissionOption[],
-  priority: PermissionOption['kind'][],
-): PermissionOption[] {
-  return [...options].sort((a, b) => {
-    const ai = priority.indexOf(a.kind);
-    const bi = priority.indexOf(b.kind);
-    return (ai === -1 ? Infinity : ai) - (bi === -1 ? Infinity : bi);
-  });
-}
-
-interface GroupLabelProps {
-  kind: 'allow' | 'reject';
-}
-
-function GroupLabel({ kind }: GroupLabelProps) {
-  const Icon = kind === 'allow' ? Check : X;
-  return (
-    <div className={styles['group-label']}>
-      <Icon className={styles['group-label-icon']} />
-      {kind === 'allow' ? 'Allow' : 'Reject'}
-    </div>
-  );
-}
-
-interface OptionRowProps {
-  option: PermissionOption;
-  isPrimary: boolean;
-  onClick: () => void;
-  disabled: boolean;
-}
-
-function OptionRow({ option, isPrimary, onClick, disabled }: OptionRowProps) {
-  const Icon = option.kind.startsWith('allow') ? CheckCircle : XCircle;
-  const subtitle = KIND_SUBTITLES[option.kind];
-
-  return (
-    <FloatingTooltip content={option.name} className={styles['tooltip-wrap']}>
-      <Button
-        variant="unstyled"
-        type="button"
-        onClick={onClick}
-        disabled={disabled}
-        className={clsx(styles['option-row'], isPrimary && styles['option-row--primary'])}
-      >
-        <div
-          className={clsx(
-            styles['option-icon-wrap'],
-            isPrimary && styles['option-icon-wrap--primary'],
-          )}
-        >
-          <Icon
-            className={clsx(styles['option-icon'], isPrimary && styles['option-icon--primary'])}
-          />
-        </div>
-        <div className={styles['option-content']}>
-          <div
-            className={clsx(
-              styles['option-title'],
-              !isPrimary && styles['option-title--secondary'],
-            )}
+      <div className={styles.options}>
+        {[...allowOptions].sort(byPriority).map((option, index) => (
+          <Button
+            key={option.option_id}
+            type="button"
+            size="sm"
+            variant={index === 0 ? 'primary' : 'secondary'}
+            className={styles.option}
+            onClick={() => onApprove(option.option_id)}
+            disabled={isLoading}
           >
             {option.name}
-          </div>
-          <div
-            className={clsx(
-              styles['option-subtitle'],
-              isPrimary ? styles['option-subtitle--primary'] : styles['option-subtitle--secondary'],
-            )}
+          </Button>
+        ))}
+        {[...rejectOptions].sort(byPriority).map((option) => (
+          <Button
+            key={option.option_id}
+            type="button"
+            size="sm"
+            variant="ghost"
+            className={styles.option}
+            onClick={() => onReject(option.option_id)}
+            disabled={isLoading}
           >
-            {subtitle}
-          </div>
-        </div>
-      </Button>
-    </FloatingTooltip>
+            {option.name}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }

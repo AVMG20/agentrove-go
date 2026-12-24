@@ -4,7 +4,7 @@
   height: 100%;
   flex-direction: column;
   // Matches the xterm canvas background (buildTerminalTheme) in light and dark.
-  background-color: var(--theme-surface-secondary);
+  background-color: var(--theme-surface);
 }
 
 .terminal-tab-body {
@@ -28,5 +28,5 @@
   position: absolute;
   inset: 0;
   display: flex;
-  background-color: var(--theme-surface-secondary);
+  background-color: var(--theme-surface);
 }

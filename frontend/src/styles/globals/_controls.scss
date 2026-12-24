@@ -149,7 +149,6 @@
     // Inverted text/surface — the monochrome "filled" look
     background-color: var(--theme-text-primary);
     color: var(--theme-surface);
-    box-shadow: var(--shadow-xs);
 
     @include responsive.hover {
       background-color: colors.theme-color('text-primary', 0.88);
@@ -162,10 +161,8 @@
       background-color: var(--theme-surface-active);
     }
   } @else if $variant == 'outline' {
-    border: 1px solid var(--theme-border);
-    background-color: var(--theme-surface);
+    border: 1px solid var(--theme-border-secondary);
     color: var(--theme-text-primary);
-    box-shadow: var(--shadow-xs);
 
     @include responsive.hover {
       background-color: var(--theme-surface-hover);
@@ -208,24 +205,35 @@
   }
 }
 
+// Settings and similar lists: one raised block, its rows told apart by hairlines.
+@mixin row-group {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-xl);
+  background-color: var(--theme-surface-secondary);
+
+  > * {
+    padding: var(--space-4);
+
+    & + * {
+      border-top: 1px solid var(--theme-border);
+    }
+  }
+}
+
 @mixin input-base {
   @include type.type-body;
   width: 100%;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--theme-border);
+  border: 1px solid var(--theme-border-secondary);
   border-radius: var(--radius-md);
+  // The page's own plane, so on a card or in a dialog a field reads as a well.
   background-color: var(--theme-surface);
   color: var(--theme-text-primary);
-  box-shadow: var(--shadow-xs);
   transition:
     color var(--duration-fast),
     border-color var(--duration-fast),
     box-shadow var(--duration-fast);
-
-  // Dark canvases read inputs one step up so fields don't vanish into the page
-  :global([data-theme='dark']) & {
-    background-color: colors.theme-color('surface-tertiary', 0.5);
-  }
 
   &::placeholder {
     color: var(--theme-text-quaternary);
@@ -234,9 +242,7 @@
   &:focus-visible {
     outline: none;
     border-color: colors.theme-color('accent', 0.6);
-    box-shadow:
-      var(--shadow-xs),
-      0 0 0 3px colors.theme-color('accent', 0.18);
+    box-shadow: 0 0 0 3px colors.theme-color('accent', 0.18);
   }
 
   &:disabled {
@@ -250,8 +256,6 @@
 
   &:focus-visible {
     border-color: colors.status-color('error', 500);
-    box-shadow:
-      var(--shadow-xs),
-      0 0 0 3px colors.status-color('error', 500, 0.2);
+    box-shadow: 0 0 0 3px colors.status-color('error', 500, 0.2);
   }
 }

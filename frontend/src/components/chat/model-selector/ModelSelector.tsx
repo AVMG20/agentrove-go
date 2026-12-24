@@ -10,7 +10,6 @@ import { useModelStore } from '@/store/modelStore';
 import { useModelsQuery } from '@/hooks/queries/useModelQueries';
 import { useProfilesQuery } from '@/hooks/queries/useProfileQueries';
 import { PROVIDERS, PROVIDER_NAMES } from '@/utils/profiles';
-import { useIsSplitMode } from '@/hooks/useIsSplitMode';
 import { ProviderIcon } from '@/components/ui/icons/ProviderIcon';
 import { providerIconComponent } from '@/components/ui/icons/providerIcons';
 import { formatNumberCompact } from '@/utils/format';
@@ -25,7 +24,6 @@ export interface ModelSelectorProps {
   agentKind?: AgentKind | 'enabled';
   dropdownPosition?: DropdownPosition;
   disabled?: boolean;
-  compact?: boolean;
   variant?: 'default' | 'text';
   dropdownAlign?: 'left' | 'right';
 }
@@ -37,11 +35,9 @@ export const ModelSelector = memo(function ModelSelector({
   dropdownPosition = 'bottom',
   dropdownAlign,
   disabled = false,
-  compact,
   variant = 'default',
 }: ModelSelectorProps) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const isSplitMode = useIsSplitMode();
   // Read-only models query — useModelSelection would run the per-chat defaulting
   // effect and persist models[0] before the owner derives the model from history.
   const multi = agentKind === 'enabled';
@@ -139,8 +135,6 @@ export const ModelSelector = memo(function ModelSelector({
       width={showRail ? '19rem' : '16rem'}
       dropdownPosition={dropdownPosition}
       disabled={disabled}
-      compactOnMobile={compact ?? true}
-      forceCompact={compact ?? isSplitMode}
       searchable
       searchPlaceholder="Filter..."
       searchVariant="underline"

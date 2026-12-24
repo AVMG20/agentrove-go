@@ -1,5 +1,5 @@
-// Hex values mirror tailwind.config.js design tokens — kept in sync manually
-// because sandboxed frames are separate documents with no Tailwind context.
+// Hex values mirror styles/globals/_colors.scss — kept in sync manually because
+// sandboxed frames are separate documents without the app's CSS.
 // Names follow the MCP Apps standard host style variables.
 const SHARED_VARS: Record<string, string> = {
   '--font-sans': 'system-ui, -apple-system, sans-serif',
@@ -11,16 +11,16 @@ const SHARED_VARS: Record<string, string> = {
 };
 
 const DARK_VARS: Record<string, string> = {
-  '--color-text-primary': '#fafafa',
-  '--color-text-secondary': '#d4d4d8',
-  '--color-text-tertiary': '#a1a1aa',
-  '--color-text-info': '#60a5fa',
-  '--color-text-success': '#4ade80',
-  '--color-text-warning': '#fbbf24',
-  '--color-text-danger': '#f87171',
-  '--color-background-primary': '#0a0a0b',
-  '--color-background-secondary': '#121214',
-  '--color-background-tertiary': '#1a1a1d',
+  '--color-text-primary': '#eeeff2',
+  '--color-text-secondary': '#c9ccd3',
+  '--color-text-tertiary': '#a0a4af',
+  '--color-text-info': '#71aeff',
+  '--color-text-success': '#57ca83',
+  '--color-text-warning': '#f5b942',
+  '--color-text-danger': '#f77676',
+  '--color-background-primary': '#1b1c20',
+  '--color-background-secondary': '#24262b',
+  '--color-background-tertiary': '#2c2e34',
   '--color-background-info': '#1e3a8a',
   '--color-background-success': '#14532d',
   '--color-background-warning': '#78350f',
@@ -28,21 +28,21 @@ const DARK_VARS: Record<string, string> = {
   '--color-border-primary': 'rgba(255,255,255,0.4)',
   '--color-border-secondary': 'rgba(255,255,255,0.3)',
   '--color-border-tertiary': 'rgba(255,255,255,0.15)',
-  '--color-border-info': '#3b82f6',
+  '--color-border-info': '#71aeff',
   ...SHARED_VARS,
 };
 
 const LIGHT_VARS: Record<string, string> = {
-  '--color-text-primary': '#09090b',
-  '--color-text-secondary': '#3f3f46',
-  '--color-text-tertiary': '#71717a',
-  '--color-text-info': '#2563eb',
-  '--color-text-success': '#16a34a',
-  '--color-text-warning': '#d97706',
-  '--color-text-danger': '#dc2626',
+  '--color-text-primary': '#181a1f',
+  '--color-text-secondary': '#3e424c',
+  '--color-text-tertiary': '#5c616d',
+  '--color-text-info': '#1b65c9',
+  '--color-text-success': '#1a9148',
+  '--color-text-warning': '#be7008',
+  '--color-text-danger': '#cf2b2b',
   '--color-background-primary': '#ffffff',
-  '--color-background-secondary': '#fafafa',
-  '--color-background-tertiary': '#f4f4f5',
+  '--color-background-secondary': '#f6f7f9',
+  '--color-background-tertiary': '#eef0f3',
   '--color-background-info': '#eff6ff',
   '--color-background-success': '#f0fdf4',
   '--color-background-warning': '#fffbeb',
@@ -50,7 +50,7 @@ const LIGHT_VARS: Record<string, string> = {
   '--color-border-primary': 'rgba(0,0,0,0.4)',
   '--color-border-secondary': 'rgba(0,0,0,0.3)',
   '--color-border-tertiary': 'rgba(0,0,0,0.15)',
-  '--color-border-info': '#2563eb',
+  '--color-border-info': '#1b65c9',
   ...SHARED_VARS,
 };
 

@@ -33,6 +33,8 @@ export interface AccountSwitcherProps {
   // Shown when the selected account is gone (deleted, or none on old threads).
   fallbackProvider?: ProviderKind;
   disabled?: boolean;
+  // The usage beside the account's name; off where the page already shows it.
+  showUsage?: boolean;
 }
 
 type View = 'usage' | 'accounts';
@@ -65,6 +67,7 @@ export function AccountSwitcher({
   locked = false,
   fallbackProvider = 'claude',
   disabled = false,
+  showUsage: showsUsage = true,
 }: AccountSwitcherProps) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { profiles, byId, isLoading } = useProfileMap(isAuthenticated);
@@ -111,9 +114,10 @@ export function AccountSwitcher({
 
   const provider = selected?.provider ?? fallbackProvider;
   const showUsage = !!selected && hasWindows(usage);
-  const first = showUsage ? summarizeWindow(usage.windows[0], now) : null;
+  const onTrigger = showUsage && showsUsage;
+  const first = onTrigger ? summarizeWindow(usage.windows[0], now) : null;
   // The composer keeps to the plan's windows; a model's own limit is in the card.
-  const usageText = showUsage
+  const usageText = onTrigger
     ? usage.windows
         .filter((w) => !w.name)
         .map((w) => windowText(w, now))

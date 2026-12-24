@@ -1,77 +1,28 @@
-@use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/animations' as anim;
 @use '@/styles/globals/responsive' as responsive;
 @use '@/styles/globals/state-classes' as state;
 
 .row {
-  @include anim.transition-colors;
+  @include anim.transition-colors(var(--duration-fast));
   position: relative;
   display: flex;
-  margin-inline: calc(var(--space-2) * -1);
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   border-radius: var(--radius-md);
-  padding-inline: var(--space-2);
-  padding-block: var(--space-1-5);
+  // Opaque, for the actions laid over the row's end.
+  background-color: var(--sidebar-surface);
+  padding: var(--space-1-5) var(--space-2);
   color: var(--theme-text-secondary);
 
-  // Dark mode rests one step dimmer than light for inactive rows
-  :global([data-theme='dark']) & {
-    color: var(--theme-text-tertiary);
-  }
-
-  // Only inactive rows respond to hover — active rows keep a fixed fill/color
-  &:not(:global(.#{state.$state-active})) {
-    @include responsive.hover {
-      background-color: var(--theme-surface-hover);
-      color: var(--theme-text-primary);
-
-      :global([data-theme='dark']) & {
-        color: var(--theme-text-secondary);
-      }
-    }
+  @include responsive.hover {
+    background-color: var(--theme-surface-hover);
+    color: var(--theme-text-primary);
   }
 
   &:global(.#{state.$state-active}) {
     background-color: var(--theme-surface-active);
     color: var(--theme-text-primary);
-
-    // Accent tick marks the open thread (and split panes).
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: var(--space-1-5);
-      bottom: var(--space-1-5);
-      width: 2px;
-      border-radius: var(--radius-full);
-      background-color: var(--theme-accent);
-    }
-  }
-}
-
-@keyframes working-tick {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-// A turn is running: a pulsing accent tick marks it at a glance (the open
-// thread's steady tick takes over when active).
-.row--working:not(:global(.#{state.$state-active}))::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: var(--space-1-5);
-  bottom: var(--space-1-5);
-  width: 2px;
-  border-radius: var(--radius-full);
-  background-color: var(--theme-accent);
-  animation: working-tick 1.6s var(--easing-in-out) infinite;
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
   }
 }
 
@@ -79,31 +30,19 @@
   cursor: pointer;
 }
 
-// Right padding reserves room for the timestamp/dropdown so long titles truncate
-// before reaching them.
-.title-col {
+.text {
   display: flex;
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  padding-right: var(--space-10);
-}
-
-.title-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-1-5);
 }
 
 .title-btn {
   @include type.type-body;
-  // flex-1 keeps the whole row width as the open-chat hit target, not just the text
+  // The whole row width opens the thread, not just the text.
   display: flex;
   min-width: 0;
   flex: 1;
-  align-items: center;
-  gap: var(--space-1-5);
   text-align: left;
 }
 
@@ -112,124 +51,82 @@
   min-width: 0;
 
   &--emphasis {
-    font-weight: 500;
-  }
-
-  // Running threads rest dimmer than idle rows; the spinner and tick carry the
-  // signal.
-  &--working {
-    color: var(--theme-text-quaternary);
+    font-weight: 600;
+    color: var(--theme-text-primary);
   }
 }
 
 .timestamp {
   @include type.type-meta;
-  position: absolute;
-  right: var(--space-2);
-  display: flex;
-  align-items: center;
+  flex-shrink: 0;
+  line-height: var(--space-5);
   font-variant-numeric: tabular-nums;
   color: var(--theme-text-quaternary);
-  transition: opacity var(--duration-fast);
 }
 
-.dropdown-btn {
-  @include anim.transition-colors;
+.actions {
   position: absolute;
-  right: var(--space-2);
-  flex-shrink: 0;
+  top: 0;
+  right: 0;
+  display: flex;
+  height: var(--space-8);
+  align-items: center;
   border-radius: var(--radius-md);
-  padding: var(--space-0-5);
-  color: var(--theme-text-quaternary);
-  opacity: 0;
-  transition:
-    opacity var(--duration-fast),
-    color var(--duration-fast);
-
-  @include responsive.hover {
-    color: var(--theme-text-primary);
-  }
-}
-
-// Left of the options button; only hover and keyboard focus show it (not the
-// active row or an open menu), so resting rows stay quiet.
-.hover-action-btn {
-  @include anim.transition-colors;
-  position: absolute;
-  right: calc(var(--space-2) + var(--space-5));
-  flex-shrink: 0;
-  border-radius: var(--radius-md);
-  padding: var(--space-0-5);
-  color: var(--theme-text-quaternary);
+  background-color: inherit;
+  padding: 0 var(--space-1);
   opacity: 0;
   pointer-events: none;
-  transition:
-    opacity var(--duration-fast),
-    color var(--duration-fast);
+}
+
+.action {
+  @include anim.transition-colors;
+  display: flex;
+  height: var(--space-6);
+  width: var(--space-6);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--theme-text-tertiary);
 
   @include responsive.hover {
+    background-color: var(--theme-surface-active);
     color: var(--theme-text-primary);
   }
-}
 
-.row:focus-within .hover-action-btn {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-// Row actions: hover, keyboard focus, the active row and an open menu swap the
-// timestamp for the options button. Children opt into the same swap with
-// data-reveal="hover" (shown only then) or data-reveal="rest" (hidden then).
-// Pure CSS, so hovering never re-renders the list.
-.row [data-reveal='hover'] {
-  display: none;
+  svg {
+    height: var(--space-3-5);
+    width: var(--space-3-5);
+  }
 }
 
 @mixin revealed {
-  .timestamp {
-    opacity: 0;
-  }
-
-  .dropdown-btn {
+  .actions {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
-.row--revealed {
-  @include revealed;
-}
-
-.row:focus-within {
+// Hover, keyboard focus and an open menu show the actions. Pure CSS, so
+// hovering never re-renders the list.
+.row--revealed,
+.row:has(:focus-visible) {
   @include revealed;
 }
 
 @include responsive.media('not-touch') {
   .row:hover {
     @include revealed;
-
-    .hover-action-btn {
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-    [data-reveal='hover'] {
-      display: flex;
-    }
-
-    [data-reveal='rest'] {
-      display: none;
-    }
   }
 }
 
-// Touch has no hover. Rows are finger-height list cells: the timestamp stays
-// at rest, a long press opens the options as a sheet, and only the open
-// thread keeps its options button (an obvious way in where it matters most).
+// Touch has no hover. Rows are finger-height list cells: a long press opens the
+// options as a sheet, and only the open thread shows its options button (an
+// obvious way in where it matters most).
 @include responsive.media('touch') {
   .row {
     @include type.type-noselect;
-    min-height: var(--touch-target, var(--space-11));
-    padding-block: var(--space-2);
+    min-height: var(--touch-target);
+    padding-block: var(--space-2-5);
     -webkit-touch-callout: none;
 
     // The press itself is the feedback (no hover to preview it).
@@ -241,65 +138,34 @@
   }
 
   .title-btn {
-    @include type.type-large;
-  }
-
-  .title-col {
-    padding-right: var(--space-8);
+    @include type.type(1rem, 1.5rem);
   }
 
   .timestamp {
-    right: var(--space-2-5);
+    line-height: var(--space-6);
   }
 
-  .dropdown-btn {
-    right: 0;
-    height: var(--touch-target, var(--space-11));
-    width: var(--touch-target, var(--space-11));
-    display: none;
-    align-items: center;
-    justify-content: center;
-    opacity: 1;
+  .row:global(.#{state.$state-active}) {
+    @include revealed;
   }
 
-  .row--revealed {
-    .timestamp {
-      opacity: 0;
+  .actions {
+    height: 100%;
+    padding: 0;
+  }
+
+  .action {
+    height: var(--touch-target);
+    width: var(--touch-target);
+
+    svg {
+      height: var(--space-4);
+      width: var(--space-4);
     }
-
-    .dropdown-btn {
-      display: flex;
-    }
-  }
-
-  .row:focus-within .timestamp {
-    opacity: 1;
-  }
-
-  .row--revealed:focus-within .timestamp {
-    opacity: 0;
   }
 
   // Touch reaches Archive through the options sheet.
-  .hover-action-btn {
+  .action--hover {
     display: none;
-  }
-
-  .row [data-reveal='hover'] {
-    display: flex;
-  }
-
-  .row [data-reveal='rest'] {
-    display: none;
-  }
-}
-
-.dropdown-icon {
-  height: var(--space-3);
-  width: var(--space-3);
-
-  @include responsive.media('touch') {
-    height: var(--space-4);
-    width: var(--space-4);
   }
 }

@@ -120,7 +120,7 @@ export function ListManagementTab<T>({
         ) : (
           <div className={styles.items}>
             {items.map((item, index) => (
-              <div key={getItemKey(item, index)} className={styles.card}>
+              <div key={getItemKey(item, index)}>
                 <div className={styles['card-row']}>
                   <div className={styles['card-content']}>{renderItem(item, index)}</div>
                   <div className={styles['card-actions']}>

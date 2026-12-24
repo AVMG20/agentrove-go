@@ -53,7 +53,7 @@ export function ConfirmDialog({
         </Button>
         <Button
           type="button"
-          variant="primary"
+          variant="destructive"
           size="sm"
           onClick={() => {
             onConfirm();

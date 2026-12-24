@@ -7,11 +7,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
 }
 
 .item-title {
-  @include type.type-default(500);
+  @include type.type-body(500);
   @include type.type-overflow;
   color: var(--theme-text-primary);
 }
@@ -29,8 +29,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  border: 1px solid colors.theme-color('border', 0.5);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
+  background-color: var(--theme-surface-tertiary);
   padding: var(--space-0-5) var(--space-1-5);
 }
 

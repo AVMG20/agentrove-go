@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { CircleAlert, CircleStop, Play, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import styles from './TurnStatusFooter.module.scss';
@@ -18,7 +19,7 @@ export function TurnStatusFooter({ status, error, onRetry, onContinue }: TurnSta
   const label = failed ? (error ? `Failed: ${error}` : 'Failed') : 'Stopped';
 
   return (
-    <div className={styles.footer} role="status">
+    <div className={clsx(styles.footer, failed && styles['footer--failed'])} role="status">
       <span className={styles.label} title={label}>
         <Icon className={styles.icon} aria-hidden />
         <span className={styles.text}>{label}</span>
@@ -27,7 +28,7 @@ export function TurnStatusFooter({ status, error, onRetry, onContinue }: TurnSta
         {onRetry && (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onRetry}
             className={styles.action}
@@ -38,7 +39,7 @@ export function TurnStatusFooter({ status, error, onRetry, onContinue }: TurnSta
         )}
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={onContinue}
           className={styles.action}

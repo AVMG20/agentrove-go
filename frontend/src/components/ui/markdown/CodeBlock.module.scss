@@ -1,17 +1,14 @@
-@use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/animations' as anim;
 @use '@/styles/globals/controls' as controls;
 @use '@/styles/globals/responsive' as responsive;
 
-// A framed block: a header bar (language + copy) over the code, one border
-// around both. Rendered inside markdown's <pre>, so it resets the inherited
+// The language and a copy button over the code, on one raised block. Rendered inside markdown's <pre>, so it resets the inherited
 // whitespace and line metrics itself.
 .code-block {
   margin: var(--space-4) 0;
   overflow: hidden;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background-color: var(--theme-surface-secondary);
   white-space: normal;
 }
@@ -23,9 +20,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  border-bottom: 1px solid var(--theme-border);
-  background-color: colors.theme-color('surface-tertiary', 0.6);
-  padding: 0 var(--space-1-5) 0 var(--space-3-5);
+  padding: 0 var(--space-1-5) 0 var(--space-4);
 }
 
 .code-lang {
@@ -72,7 +67,7 @@
 .code-pre {
   @include type.type-mono(0.8125rem, 1.375rem);
   overflow-x: auto;
-  padding: var(--space-3) var(--space-4);
+  padding: 0 var(--space-4) var(--space-3);
   white-space: pre;
 }
 

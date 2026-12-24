@@ -1,37 +1,14 @@
-import { useState, useEffect, lazy, Suspense, useMemo, useCallback, useId } from 'react';
+import { useState, useEffect, useMemo, useId } from 'react';
+import clsx from 'clsx';
 import toast from 'react-hot-toast';
 import { BaseModal } from '@/components/ui/shared/BaseModal/BaseModal';
 import { DialogFooter } from '@/components/ui/shared/DialogFooter/DialogFooter';
 import { DialogError } from '@/components/ui/shared/DialogError/DialogError';
-import { Tree } from '@/components/editor/file-tree/Tree';
-import { useEditorTheme } from '@/hooks/useEditorTheme';
+import { FileIcon } from '@/components/ui/shared/FileIcon/FileIcon';
+import { Textarea } from '@/components/ui/primitives/Textarea/Textarea';
 import type { CustomSkill } from '@/types/user.types';
-import type { FileStructure } from '@/types/file-system.types';
 import { skillService, type SkillFileEntry, type SkillLocation } from '@/services/skillService';
-import { detectLanguage, sortFiles } from '@/utils/file';
-import { MONACO_FONT_FAMILY } from '@/config/constants';
 import styles from './SkillEditDialog.module.scss';
-
-const Editor = lazy(() => import('@monaco-editor/react'));
-
-const EDITOR_OPTIONS = {
-  minimap: { enabled: false },
-  scrollBeyondLastLine: false,
-  wordWrap: 'on',
-  padding: { top: 8, bottom: 8 },
-  automaticLayout: true,
-  fontFamily: MONACO_FONT_FAMILY,
-  fontSize: 14,
-  scrollbar: {
-    useShadows: false,
-    vertical: 'auto',
-    horizontal: 'auto',
-    horizontalScrollbarSize: 6,
-    verticalScrollbarSize: 6,
-  },
-  overviewRulerBorder: false,
-  overviewRulerLanes: 0,
-} as const;
 
 interface SkillEditDialogProps {
   isOpen: boolean;
@@ -53,27 +30,16 @@ export function SkillEditDialog({
   const target = useMemo(() => ({ workspaceId, scope: skill?.scope }), [workspaceId, skill?.scope]);
   const titleId = useId();
   const [files, setFiles] = useState<SkillFileEntry[]>([]);
-  const [selectedFile, setSelectedFile] = useState<FileStructure | null>(null);
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [modifiedFiles, setModifiedFiles] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { currentTheme, setupEditorTheme } = useEditorTheme();
-
-  const fileTree = useMemo(() => skillFilesToFileTree(files), [files]);
-  const modifiedPathsKey = useMemo(
-    () => [...modifiedFiles.keys()].sort().join('\0'),
-    [modifiedFiles],
-  );
-  const modifiedPaths = useMemo(
-    () => new Set(modifiedPathsKey ? modifiedPathsKey.split('\0') : []),
-    [modifiedPathsKey],
-  );
 
   useEffect(() => {
     if (!isOpen || !skill) return;
     setFiles([]);
-    setSelectedFile(null);
+    setSelectedPath(null);
     setModifiedFiles(new Map());
     setError(null);
     setLoading(true);
@@ -83,16 +49,14 @@ export function SkillEditDialog({
       .getSkillFiles(target, skill.sources[0], skill.name)
       .then((loaded) => {
         if (cancelled) return;
-        setFiles(loaded);
-        const firstTextFile = loaded.find((file) => !file.is_binary);
-        if (firstTextFile) {
-          setSelectedFile({
-            path: firstTextFile.path,
-            content: firstTextFile.content,
-            type: 'file',
-            is_binary: false,
-          });
-        }
+        // SKILL.md first: it is what the skill is.
+        const sorted = [...loaded].sort(
+          (a, b) =>
+            Number(b.path === 'SKILL.md') - Number(a.path === 'SKILL.md') ||
+            a.path.localeCompare(b.path),
+        );
+        setFiles(sorted);
+        setSelectedPath(sorted.find((file) => !file.is_binary)?.path ?? null);
       })
       .catch((loadError: unknown) => {
         if (cancelled) return;
@@ -107,39 +71,17 @@ export function SkillEditDialog({
     };
   }, [isOpen, skill, target]);
 
-  const selectedSkillFile = useMemo(
-    () => files.find((file) => file.path === selectedFile?.path) ?? null,
-    [files, selectedFile],
-  );
-
-  const currentContent = useMemo(() => {
-    if (!selectedSkillFile) return '';
-    const modified = modifiedFiles.get(selectedSkillFile.path);
-    return modified ?? selectedSkillFile.content;
-  }, [selectedSkillFile, modifiedFiles]);
-
+  const selectedFile = files.find((file) => file.path === selectedPath);
   const hasChanges = modifiedFiles.size > 0;
 
-  const handleEditorChange = useCallback(
-    (value: string | undefined) => {
-      if (!selectedFile) return;
-      const original = files.find((file) => file.path === selectedFile.path);
-      if (!original) return;
+  const handleChange = (file: SkillFileEntry, value: string) => {
+    const next = new Map(modifiedFiles);
+    if (value === file.content) next.delete(file.path);
+    else next.set(file.path, value);
+    setModifiedFiles(next);
+  };
 
-      setModifiedFiles((previous) => {
-        const next = new Map(previous);
-        if ((value ?? '') === original.content) {
-          next.delete(selectedFile.path);
-        } else {
-          next.set(selectedFile.path, value ?? '');
-        }
-        return next;
-      });
-    },
-    [files, selectedFile],
-  );
-
-  const handleSave = useCallback(async () => {
+  const handleSave = async () => {
     if (!skill) return;
 
     setSaving(true);
@@ -158,7 +100,7 @@ export function SkillEditDialog({
     } finally {
       setSaving(false);
     }
-  }, [files, modifiedFiles, onClose, onSaved, skill, target]);
+  };
 
   if (!isOpen || !skill) return null;
 
@@ -170,92 +112,60 @@ export function SkillEditDialog({
       className={styles.dialog}
       ariaLabelledBy={titleId}
     >
-      <div className={styles.header}>
-        <h3 id={titleId} className={styles.title}>
-          Edit Skill: {skill.name}
-        </h3>
-      </div>
+      <h3 id={titleId} className={styles.title}>
+        {skill.name}
+      </h3>
 
       <div className={styles.content}>
-        <div className={styles.sidebar}>
-          {loading ? (
-            <div className={styles.loading}>Loading files...</div>
-          ) : (
-            <Tree
-              files={fileTree}
-              selectedFile={selectedFile}
-              onFileSelect={setSelectedFile}
-              modifiedPaths={modifiedPaths}
-            />
-          )}
-        </div>
-
-        <div className={styles['editor-pane']}>
-          {!selectedSkillFile ? (
-            <div className={styles.placeholder}>
-              {loading ? 'Loading...' : 'Select a file to edit'}
-            </div>
-          ) : selectedSkillFile.is_binary ? (
-            <div className={styles.placeholder}>Binary file cannot be edited</div>
-          ) : (
-            <Suspense fallback={<div className={styles.placeholder}>Loading editor...</div>}>
-              <Editor
-                height="100%"
-                language={detectLanguage(selectedSkillFile.path)}
-                value={currentContent}
-                onChange={handleEditorChange}
-                beforeMount={setupEditorTheme}
-                theme={currentTheme}
-                options={EDITOR_OPTIONS}
-              />
-            </Suspense>
-          )}
-        </div>
+        {loading && <p className={styles.placeholder}>Loading files…</p>}
+        {files.length > 1 && (
+          <ul className={styles.files} aria-label="Files">
+            {files.map(({ path }) => (
+              <li key={path}>
+                <button
+                  type="button"
+                  className={clsx(styles.file, path === selectedPath && styles['file--selected'])}
+                  onClick={() => setSelectedPath(path)}
+                  aria-current={path === selectedPath || undefined}
+                >
+                  <FileIcon name={path} className={styles['file-icon']} />
+                  <span className={styles['file-path']}>{path}</span>
+                  {modifiedFiles.has(path) && (
+                    <span className={styles.modified} role="img" aria-label="Changed" />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {selectedFile?.is_binary && (
+          <p className={styles.placeholder}>
+            This file isn&apos;t text, so it can&apos;t be edited.
+          </p>
+        )}
+        {selectedFile && !selectedFile.is_binary && (
+          <Textarea
+            // Undo stays within the file it belongs to.
+            key={selectedFile.path}
+            variant="unstyled"
+            className={styles.editor}
+            value={modifiedFiles.get(selectedFile.path) ?? selectedFile.content}
+            onChange={(e) => handleChange(selectedFile, e.target.value)}
+            aria-label={selectedFile.path}
+            spellCheck={false}
+          />
+        )}
       </div>
 
       <DialogError error={error} />
       <DialogFooter
         onCancel={onClose}
         onSave={handleSave}
-        saveLabel="Save Changes"
+        saveLabel="Save changes"
         saving={saving}
         disabled={!hasChanges || loading}
         bordered
       />
     </BaseModal>
   );
-}
-
-function skillFilesToFileTree(files: SkillFileEntry[]): FileStructure[] {
-  const root: FileStructure[] = [];
-
-  for (const file of files) {
-    const parts = file.path.split('/');
-    let current = root;
-
-    for (let index = 0; index < parts.length; index += 1) {
-      const isLast = index === parts.length - 1;
-      const partPath = parts.slice(0, index + 1).join('/');
-
-      let existing = current.find((item) => item.path === partPath);
-      if (!existing) {
-        existing = isLast
-          ? {
-              path: partPath,
-              content: file.content,
-              type: 'file',
-              is_binary: file.is_binary,
-            }
-          : { path: partPath, content: '', type: 'folder', children: [] };
-        current.push(existing);
-      }
-
-      if (!isLast) {
-        if (!existing.children) existing.children = [];
-        current = existing.children;
-      }
-    }
-  }
-
-  return sortFiles(root);
 }

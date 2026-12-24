@@ -1,4 +1,3 @@
-@use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/controls' as controls;
 
 .switch {
@@ -9,8 +8,7 @@
   cursor: pointer;
   border: 1px solid transparent;
   border-radius: var(--radius-full);
-  background-color: var(--theme-surface-active);
-  box-shadow: var(--shadow-xs);
+  background-color: var(--theme-border-hover);
   transition:
     background-color var(--duration-base),
     border-color var(--duration-base);
@@ -29,14 +27,10 @@
   }
 
   &[data-state='checked'] {
-    background-color: var(--theme-text-primary);
+    background-color: var(--theme-accent);
 
     .switch-track {
       justify-content: flex-end;
-    }
-
-    .switch-thumb {
-      background-color: var(--theme-surface);
     }
   }
 
@@ -58,8 +52,7 @@
 .switch-thumb {
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-sm);
-  background-color: var(--theme-surface);
-  transition: background-color var(--duration-base);
+  background-color: white;
 
   // px on purpose — sized to the px track above
   &--md {

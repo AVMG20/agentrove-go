@@ -11,18 +11,14 @@
   width: var(--sidebar-width);
   flex-shrink: 0;
   flex-direction: column;
-  border-right: 1px solid var(--theme-border);
-  // What the sidebar sits on, for the halos that punch status dots out of it.
-  --sidebar-surface: var(--theme-surface-secondary);
+  // Rows paint it too, so the actions laid over their end hide the title.
+  --sidebar-surface: var(--theme-surface-chrome);
   background-color: var(--sidebar-surface);
   transition-duration: var(--sidebar-transition-duration, 0ms);
   transition-timing-function: var(--easing-in-out);
 
   // Desktop: docked in the flow; closing slides it out and the page takes the room.
-  // Part of the chrome: no rule of its own, the main panel's edge divides them.
   @include responsive.media('desktop') {
-    --sidebar-surface: var(--theme-surface-chrome);
-    border-right: none;
     margin-left: calc(var(--sidebar-width) * -1);
     transition-property: margin-left;
 
@@ -42,7 +38,6 @@
     width: min(85vw, var(--space-80));
     // Landscape: clear of the notch side.
     padding-left: var(--safe-area-left);
-    border-right: none;
     border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
     transform: translateX(-100%);
     transition-property: transform, box-shadow;
@@ -70,17 +65,12 @@
 
 .header {
   display: flex;
-  height: calc(var(--space-10) + var(--safe-area-top));
+  height: calc(var(--space-12) + var(--safe-area-top));
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--safe-area-top) var(--space-2) 0 var(--space-3);
-
-  // Same height as the title bar beside it, so the two read as one top edge.
-  @include responsive.media('touch') {
-    height: calc(var(--space-12) + var(--safe-area-top));
-  }
+  padding: var(--safe-area-top) var(--space-2) 0 var(--space-4);
 
   @include responsive.media('mobile') {
     padding-right: var(--space-1);
@@ -124,8 +114,8 @@
 }
 
 .logo {
-  height: var(--space-4);
-  width: var(--space-4);
+  height: var(--space-5);
+  width: var(--space-5);
   flex-shrink: 0;
 
   @include responsive.media('mobile') {
@@ -154,9 +144,8 @@
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
-  gap: var(--space-1-5);
-  border-top: 1px solid var(--theme-border);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-0-5);
+  padding: var(--space-2);
   padding-bottom: calc(var(--space-2) + var(--safe-area-bottom, 0px));
 
   @include responsive.media('mobile') {

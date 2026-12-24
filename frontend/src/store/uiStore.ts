@@ -20,6 +20,7 @@ import {
   paintedLayout,
   splitSlotOfTile,
   tileIdToViewType,
+  VIEW_LABELS,
   viewTypeToTileId,
 } from '@/utils/tileHelpers';
 import { clearTerminalStorage } from '@/utils/terminal';
@@ -34,31 +35,18 @@ export const DEFAULT_SIDEBAR_WIDTH = 300;
 export const clampSidebarWidth = (width: number): number =>
   Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(width)));
 
-interface PendingFileOpen {
+// The file shown in the read-only viewer, opened from a chat link, a tool call
+// or the changes view.
+interface OpenFile {
   path: string;
-  chatId: string | undefined;
+  sandboxId: string;
   line?: number;
-  // Bumps so re-opening the same path/line still focuses after scroll-away.
-  nonce: number;
 }
 
-export interface EditorCodeSelection {
-  path: string;
-  startLine: number;
-  endLine: number;
-  languageId: string;
-  text: string;
-  // Diff-view review comment; serialized under the code block at send.
-  comment?: string;
-}
-
-// Chat message selection — no file/line identity.
-export interface ChatTextSelection {
-  kind: 'chat';
+// Text picked in the conversation, quoted above the next message.
+export interface ComposerSelection {
   text: string;
 }
-
-export type ComposerSelection = EditorCodeSelection | ChatTextSelection;
 
 type UIStoreState = ThemeState &
   Pick<UIState, 'sidebarOpen' | 'sidebarWidth'> &
@@ -87,16 +75,9 @@ type UIStoreState = ThemeState &
     setCreateBranchDialogOpen: (open: boolean) => void;
     createCommitDialogOpen: boolean;
     setCreateCommitDialogOpen: (open: boolean) => void;
-    // chatId binds the jump to one editor tile; undefined = landing editor.
-    pendingFileOpen: PendingFileOpen | null;
-    // Monotonic — consumers null pendingFileOpen, so its nonce can't seed the next.
-    fileOpenNonce: number;
-    openFileInEditor: (
-      path: string,
-      chatId: string | undefined,
-      line?: number,
-      split?: boolean,
-    ) => void;
+    openedFile: OpenFile | null;
+    openFile: (file: OpenFile) => void;
+    closeFile: () => void;
     // Diff tab to select when that chat's diff view next renders.
     pendingDiffMode: { chatId: string; mode: DiffMode } | null;
     pendingChatMessage: { chatId: string; message: string } | null;
@@ -225,25 +206,6 @@ function ownTabs(openTabs: TileId[], visibleLayout: TileId[][]): WorkspaceLayout
   };
 }
 
-// Drop jumps for a chat whose pane is going away (would fire in the wrong tile).
-function clearJumpsForChat(state: UIStoreState, chatId: string | null): Partial<UIStoreState> {
-  const cleared: Partial<UIStoreState> = {};
-  if (state.pendingFileOpen?.chatId === chatId) cleared.pendingFileOpen = null;
-  return cleared;
-}
-
-// Only the tile that would claim the jump clears it (split owns its chat; primary owns the rest).
-function clearJumpsForTile(state: UIStoreState, tileId: TileId): Partial<UIStoreState> {
-  if (tileIdToViewType(tileId) !== 'editor') return {};
-  const jump = state.pendingFileOpen;
-  if (!jump) return {};
-  const slot = splitSlotOfTile(tileId);
-  const owns = slot
-    ? jump.chatId === state.splitChatIds[slot - 1]
-    : !jump.chatId || !state.splitChatIds.includes(jump.chatId);
-  return owns ? { pendingFileOpen: null } : {};
-}
-
 function compactTileAfter(tileId: TileId, closedSlot: SplitSlot): TileId | null {
   const slot = splitSlotOfTile(tileId);
   if (!slot || slot < closedSlot) return tileId;
@@ -273,10 +235,9 @@ export function migrateUIState(persisted: unknown, version: number): unknown {
   const stored = persisted as LegacyPersistedUIState;
   const migrateTile = (tileId: string): TileId | null => {
     if (tileId === 'agent:primary') return 'agent:primary';
-    if (tileId === 'diff' || tileId === 'editor' || tileId === 'terminal') return tileId;
+    if (tileId === 'diff' || tileId === 'terminal') return tileId;
     if (tileId === 'agent:secondary') return 'agent:split-1';
     if (tileId === 'diff:secondary') return 'diff:split-1';
-    if (tileId === 'editor:secondary') return 'editor:split-1';
     if (tileId === 'terminal:secondary') return 'terminal:split-1';
     return null;
   };
@@ -291,6 +252,24 @@ export function migrateUIState(persisted: unknown, version: number): unknown {
       ? { visibleLayout: stored.visibleLayout.map(migrateTiles).filter((row) => row.length > 0) }
       : {}),
   };
+}
+
+// Saved layouts can name views that no longer exist (the code editor): drop those
+// tiles, and fall back to the chat when nothing else was open.
+function withoutUnknownTiles(stored: Partial<UIStoreState>): Partial<WorkspaceLayout> {
+  const isKnown = (tileId: TileId) => tileIdToViewType(tileId) in VIEW_LABELS;
+  const layout: Partial<WorkspaceLayout> = {};
+  if (stored.openTabs) {
+    const openTabs = stored.openTabs.filter(isKnown);
+    layout.openTabs = openTabs.includes('agent:primary')
+      ? openTabs
+      : ['agent:primary', ...openTabs];
+  }
+  if (stored.visibleLayout) {
+    const visibleLayout = filterLayout(stored.visibleLayout, isKnown);
+    layout.visibleLayout = visibleLayout.length > 0 ? visibleLayout : [['agent:primary']];
+  }
+  return layout;
 }
 
 export const useUIStore = create<UIStoreState>()(
@@ -474,35 +453,10 @@ export const useUIStore = create<UIStoreState>()(
         }
       },
 
-      pendingFileOpen: null,
-      fileOpenNonce: 0,
+      openedFile: null,
+      openFile: (file) => set({ openedFile: file }),
+      closeFile: () => set({ openedFile: null }),
       pendingDiffMode: null,
-      openFileInEditor: (path, chatId, line, split = false) => {
-        const state = get();
-        const splitIndex = chatId ? state.splitChatIds.indexOf(chatId) : -1;
-        const slot = splitIndex >= 0 ? splitSlotAt(splitIndex) : null;
-        const tileId = viewTypeToTileId('editor', slot);
-        const nonce = state.fileOpenNonce + 1;
-        set({
-          fileOpenNonce: nonce,
-          pendingFileOpen: {
-            path,
-            chatId,
-            nonce,
-            ...(line != null ? { line } : {}),
-          },
-          openTabs: state.openTabs.includes(tileId) ? state.openTabs : [...state.openTabs, tileId],
-        });
-        // Already visible — focus only; activateTab would collapse a split.
-        if (state.visibleLayout.flat().includes(tileId)) {
-          get().focusTile(tileId);
-        } else if (split && isDesktop()) {
-          set({ visibleLayout: appendToLastRow(state.visibleLayout, tileId) });
-          get().focusTile(tileId);
-        } else {
-          get().activateTab(tileId);
-        }
-      },
 
       openTabs: ['agent:primary'],
       visibleLayout: [['agent:primary']],
@@ -510,7 +464,6 @@ export const useUIStore = create<UIStoreState>()(
       activeAgentTile: 'agent:primary',
       focusedTile: null,
       layoutsByChat: {},
-      editorByChat: {},
       currentWorkspaceChatId: null,
 
       activateTab: (tileId) => {
@@ -599,7 +552,6 @@ export const useUIStore = create<UIStoreState>()(
         const patch: Partial<UIStoreState> = {
           openTabs,
           visibleLayout,
-          ...clearJumpsForTile(state, tileId),
         };
         if (state.focusedTile === tileId) {
           const next = lastVisibleTile(visibleLayout);
@@ -655,14 +607,11 @@ export const useUIStore = create<UIStoreState>()(
 
       cleanupChat: (chatId) => {
         const state = get();
-        const editorByChat = { ...state.editorByChat };
-        delete editorByChat[chatId];
         const layoutsByChat = { ...state.layoutsByChat };
         delete layoutsByChat[chatId];
         const artifactByChat = { ...state.artifactByChat };
         delete artifactByChat[chatId];
         set({
-          editorByChat,
           layoutsByChat,
           artifactByChat,
           // Null live pointer so ChatPage unmount stash can't resurrect the deleted chat.
@@ -674,7 +623,7 @@ export const useUIStore = create<UIStoreState>()(
       cleanupAllChats: () => {
         // Reset first so the next loadWorkspaceForChat can't re-stash deleted chats.
         get().resetWorkspace();
-        set({ editorByChat: {}, layoutsByChat: {}, artifactByChat: {} });
+        set({ layoutsByChat: {}, artifactByChat: {} });
         clearTerminalStorage();
       },
 
@@ -718,16 +667,12 @@ export const useUIStore = create<UIStoreState>()(
           const openTabs = state.openTabs.filter((tile) => !isSplitTile(tile));
           let visibleLayout = filterLayout(state.visibleLayout, (tile) => !isSplitTile(tile));
           if (visibleLayout.length === 0) visibleLayout = [['agent:primary']];
-          const clearJump = state.pendingFileOpen?.chatId
-            ? state.splitChatIds.includes(state.pendingFileOpen.chatId)
-            : false;
           set({
             splitChatIds: [],
             openTabs,
             visibleLayout,
             activeAgentTile: 'agent:primary',
             focusedTile: null,
-            ...(clearJump ? { pendingFileOpen: null } : {}),
           });
           return;
         }
@@ -758,7 +703,6 @@ export const useUIStore = create<UIStoreState>()(
           visibleLayout,
           focusedTile,
           activeAgentTile,
-          ...clearJumpsForChat(state, chatId),
         });
       },
     }),
@@ -777,7 +721,6 @@ export const useUIStore = create<UIStoreState>()(
         openTabs: state.openTabs,
         visibleLayout: state.visibleLayout,
         currentWorkspaceChatId: state.currentWorkspaceChatId,
-        editorByChat: state.editorByChat,
         artifactByChat: state.artifactByChat,
         paneSizes: state.paneSizes,
       }),
@@ -790,6 +733,7 @@ export const useUIStore = create<UIStoreState>()(
         return {
           ...current,
           ...stored,
+          ...(stored ? withoutUnknownTiles(stored) : {}),
           theme: stored?.theme === undefined ? current.theme : normalizeTheme(stored.theme),
           sidebarFilters: { ...EMPTY_SIDEBAR_FILTERS, ...stored?.sidebarFilters },
         };

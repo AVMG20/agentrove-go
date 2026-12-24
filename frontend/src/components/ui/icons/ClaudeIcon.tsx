@@ -1,12 +1,12 @@
 import type { SVGProps } from 'react';
 
-// The Claude spark always renders in Claude's clay (the accent token).
+// The Claude spark always renders in Claude's clay (--brand-claude).
 export function ClaudeIcon({ style, ...props }: SVGProps<SVGSVGElement>) {
   return (
     <svg
       viewBox="0 0 256 257"
       fill="none"
-      style={{ color: 'var(--theme-accent)', ...style }}
+      style={{ color: 'var(--brand-claude)', ...style }}
       {...props}
     >
       <path

@@ -7,7 +7,6 @@ import {
   DEFAULT_CHAT_SETTINGS_KEY,
   DEFAULT_THINKING_MODE,
 } from '@/store/chatSettingsStore';
-import { useIsSplitMode } from '@/hooks/useIsSplitMode';
 import type { Model } from '@/types/chat.types';
 import { getThinkingModeOption, getThinkingModes } from './thinkingModes';
 import styles from './ThinkingModeSelector.module.scss';
@@ -34,8 +33,6 @@ const ThinkingModeDropdown = memo(function ThinkingModeDropdown({
   disabled = false,
   variant = 'default',
 }: ThinkingModeDropdownProps) {
-  const isSplitMode = useIsSplitMode();
-
   const modes = getThinkingModes(model);
   const selectedMode = getThinkingModeOption(value, model);
 
@@ -53,8 +50,6 @@ const ThinkingModeDropdown = memo(function ThinkingModeDropdown({
       width="8rem"
       dropdownPosition={dropdownPosition}
       disabled={disabled}
-      compactOnMobile
-      forceCompact={isSplitMode}
       triggerVariant={variant}
       dropdownAlign={dropdownAlign}
       renderItem={(mode, isSelected) => (

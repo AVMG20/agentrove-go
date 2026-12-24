@@ -98,7 +98,6 @@ export function TitleBar() {
         <ToggleButton
           isOpen={sidebarOpen}
           onClick={() => useUIStore.getState().setSidebarOpen(!sidebarOpen)}
-          position="left"
           ariaLabel="Toggle sidebar"
         />
         {!isMobile && <SearchAndNewThread />}

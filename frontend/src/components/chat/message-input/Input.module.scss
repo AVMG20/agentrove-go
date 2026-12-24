@@ -1,26 +1,18 @@
-@use '@/styles/globals/typography' as type;
 @use '@/styles/globals/responsive' as responsive;
-@use '@/styles/globals/animations' as anim;
 
-.footer-row {
+// Where the message runs: account on the left, branch and context on the right.
+.footer {
   display: flex;
+  min-width: 0;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  // No bottom inset here: the chat's composer surface already pads for it.
-  padding: var(--space-1-5) var(--space-2) 0;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-1-5) 0;
   // The account's usage numbers drop out when this row gets narrow (see
   // AccountSwitcher.module.scss), however many panes are open.
   container: composer-footer / inline-size;
 
-  // Controls stay right-aligned when there's no usage to show.
-  > :last-child {
-    margin-left: auto;
-  }
-
-  // Desktop: the composer card's tray already pads it.
-  @include responsive.media('desktop') {
-    padding: 0;
+  > :first-child {
+    margin-right: auto;
   }
 
   // Phones: account, model, effort, mode (and persona, branch) are labelled
@@ -44,6 +36,10 @@
     > * {
       flex-shrink: 0;
     }
+
+    > :first-child {
+      margin-right: 0;
+    }
   }
 
   // Phone on its side with the keyboard up: the model/effort/mode row waits
@@ -51,16 +47,4 @@
   :global(#{responsive.layout-mode('phone-landscape')}[data-keyboard-open]) & {
     display: none;
   }
-}
-
-.tip {
-  @include type.type-meta;
-  @include anim.fade-in;
-  margin-top: var(--space-1);
-  text-align: center;
-  color: var(--theme-text-quaternary);
-}
-
-.tip-label {
-  font-weight: 500;
 }

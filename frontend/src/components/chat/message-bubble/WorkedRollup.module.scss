@@ -23,22 +23,8 @@
     margin-block: calc(-1 * var(--space-2));
   }
 
-  // Light base tertiary → dark base quaternary; hover diverges too, so both
-  // themes need explicit steps a single semantic token can't express.
-  :global([data-theme='dark']) & {
-    color: var(--theme-text-quaternary);
-  }
-
   @include responsive.hover {
     color: var(--theme-text-primary);
-
-    .rollup-chevron {
-      color: var(--theme-text-primary);
-    }
-
-    :global([data-theme='dark']) & {
-      color: var(--theme-text-secondary);
-    }
   }
 }
 
@@ -54,7 +40,9 @@
 
 .rollup-content {
   @include anim.fade-in;
-  margin-top: var(--space-1);
+  margin: var(--space-1) 0 var(--space-4) var(--space-1);
+  border-left: 1px solid var(--theme-border-secondary);
+  padding-left: var(--space-4);
 }
 
 .trace-status {

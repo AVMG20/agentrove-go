@@ -23,8 +23,8 @@ const SETTLE_MS = 280;
 const SETTLE_MIN_MS = 120;
 
 // Content that owns touch even at the edge: fields (text selection), the
-// terminal and editor canvases.
-const OWNS_TOUCH = 'input, textarea, canvas, .xterm, .monaco-editor, [contenteditable="true"]';
+// terminal and the browser view's canvas.
+const OWNS_TOUCH = 'input, textarea, canvas, .xterm, [contenteditable="true"]';
 // While a dialog, menu or picker sheet is up, the finger is on it or its scrim:
 // leave the drawer alone.
 const OVERLAY_OPEN = '[aria-modal="true"], [role="listbox"], [role="menu"]';

@@ -23,8 +23,6 @@ interface SidebarRowProps {
   hoverAction?: { icon: LucideIcon; label: string; onClick: () => void };
   // Right-click / long-press: the same options, anchored at that point.
   onContextMenu?: (point: { x: number; y: number }) => void;
-  // An agent turn is running here: the row gets an accent wash.
-  isWorking?: boolean;
 }
 
 export function SidebarRow({
@@ -40,7 +38,6 @@ export function SidebarRow({
   onDropdownClick,
   hoverAction,
   onContextMenu,
-  isWorking = false,
 }: SidebarRowProps) {
   const contextMenu = useRowContextMenu(onContextMenu);
   return (
@@ -57,47 +54,43 @@ export function SidebarRow({
       className={clsx(
         styles.row,
         isActive && stateClasses.ACTIVE,
-        (isRevealed || isActive) && styles['row--revealed'],
+        isRevealed && styles['row--revealed'],
         onRowClick && styles['row--clickable'],
-        isWorking && styles['row--working'],
       )}
     >
-      {/* Pad for timestamp/dropdown so long titles truncate before them. */}
-      <div className={styles['title-col']}>
-        <div className={styles['title-row']}>
-          {leading}
-          {title}
-        </div>
+      {leading}
+      <div className={styles.text}>
+        {title}
         {subtitle}
       </div>
-
-      {/* Timestamp; hides on hover for the dropdown. Status is on the leading icon. */}
       <span className={styles.timestamp}>{timestamp}</span>
 
-      {hoverAction && (
+      {/* Laid over the end of the row on hover, so the title never reflows. */}
+      <div className={styles.actions}>
+        {hoverAction && (
+          <Button
+            data-row-action
+            onClick={hoverAction.onClick}
+            onMouseDown={(e) => e.stopPropagation()}
+            variant="unstyled"
+            className={clsx(styles.action, styles['action--hover'])}
+            aria-label={hoverAction.label}
+            title={hoverAction.label}
+          >
+            <hoverAction.icon />
+          </Button>
+        )}
         <Button
           data-row-action
-          onClick={hoverAction.onClick}
+          onClick={onDropdownClick}
           onMouseDown={(e) => e.stopPropagation()}
           variant="unstyled"
-          className={styles['hover-action-btn']}
-          aria-label={hoverAction.label}
-          title={hoverAction.label}
+          className={styles.action}
+          aria-label={dropdownLabel}
         >
-          <hoverAction.icon className={styles['dropdown-icon']} />
+          <MoreHorizontal />
         </Button>
-      )}
-
-      <Button
-        data-row-action
-        onClick={onDropdownClick}
-        onMouseDown={(e) => e.stopPropagation()}
-        variant="unstyled"
-        className={styles['dropdown-btn']}
-        aria-label={dropdownLabel}
-      >
-        <MoreHorizontal className={styles['dropdown-icon']} />
-      </Button>
+      </div>
     </div>
   );
 }
@@ -106,18 +99,10 @@ interface SidebarRowTitleProps {
   label: string;
   isEmphasized: boolean;
   isCurrent: boolean;
-  // An agent turn is running in this thread.
-  isWorking?: boolean;
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
 }
 
-export function SidebarRowTitle({
-  label,
-  isEmphasized,
-  isCurrent,
-  isWorking = false,
-  onClick,
-}: SidebarRowTitleProps) {
+export function SidebarRowTitle({ label, isEmphasized, isCurrent, onClick }: SidebarRowTitleProps) {
   return (
     <Button
       onClick={onClick}
@@ -125,13 +110,7 @@ export function SidebarRowTitle({
       variant="unstyled"
       className={styles['title-btn']}
     >
-      <span
-        className={clsx(
-          styles['title-text'],
-          isEmphasized && styles['title-text--emphasis'],
-          isWorking && styles['title-text--working'],
-        )}
-      >
+      <span className={clsx(styles['title-text'], isEmphasized && styles['title-text--emphasis'])}>
         {label}
       </span>
     </Button>

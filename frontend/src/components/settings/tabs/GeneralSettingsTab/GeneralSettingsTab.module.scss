@@ -1,43 +1,27 @@
 @use '@/styles/globals/typography' as type;
+@use '@/styles/globals/controls' as controls;
 @use '@/styles/globals/responsive' as responsive;
 
 .general {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
-.section-card {
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-xl);
-  background-color: var(--theme-surface);
-  padding: var(--space-5);
-  box-shadow: var(--shadow-xs);
-
-  // Dark: a step up from the page so the card reads as a surface, not an outline.
-  :global([data-theme='dark']) & {
-    background-color: var(--theme-surface-secondary);
-  }
-
-  @include responsive.media('desktop') {
-    padding: var(--space-6);
-  }
+.title {
+  // Every settings section opens with the same heading size.
+  @include type.type-title;
+  color: var(--theme-text-primary);
 }
 
 .section-title {
-  @include type.type-large(600);
-  margin-bottom: var(--space-4);
+  @include type.type-body(600);
+  margin-bottom: var(--space-1);
   color: var(--theme-text-primary);
-
-  @include responsive.media('desktop') {
-    margin-bottom: var(--space-5);
-  }
 }
 
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+.group {
+  @include controls.row-group;
 }
 
 .field-header {
@@ -81,34 +65,11 @@
   height: var(--space-9);
 }
 
-.divided {
-  > * + * {
-    border-top: 1px solid var(--theme-border);
-  }
-}
-
 .pref-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-block: var(--space-3);
-
-  &:first-child {
-    padding-top: 0;
-  }
-}
-
-.pref-row-notif {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-block: var(--space-3);
-
-  @include responsive.media('sm-up') {
-    align-items: center;
-  }
 }
 
 .pref-text {
@@ -120,10 +81,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-
-  & + & {
-    margin-top: var(--space-5);
-  }
 
   @include responsive.media('sm-up') {
     flex-direction: row;

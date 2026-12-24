@@ -150,17 +150,13 @@ export function ProvidersSettingsTab() {
 
   const renderRow = (profile: Profile) => {
     if (editing?.profileId === profile.id) {
-      return (
-        <li key={profile.id} className={styles.card}>
-          {renderForm(profile.provider, profile)}
-        </li>
-      );
+      return <li key={profile.id}>{renderForm(profile.provider, profile)}</li>;
     }
     const signInOpen = signingIn.has(profile.id) || profile.login?.status === 'running';
     const deleting = deleteProfile.isPending && deleteProfile.variables === profile.id;
     const settingDefault = setDefault.isPending && setDefault.variables === profile.id;
     return (
-      <li key={profile.id} className={styles.card}>
+      <li key={profile.id}>
         <div className={styles.row}>
           <div className={styles['row-main']}>
             <div className={styles['row-title']}>
@@ -308,11 +304,7 @@ export function ProvidersSettingsTab() {
               ) : (
                 <ul className={styles.list}>
                   {group.profiles.map(renderRow)}
-                  {adding && (
-                    <li className={clsx(styles.card, styles['card--new'])}>
-                      {renderForm(group.provider, null)}
-                    </li>
-                  )}
+                  {adding && <li>{renderForm(group.provider, null)}</li>}
                 </ul>
               )}
             </section>

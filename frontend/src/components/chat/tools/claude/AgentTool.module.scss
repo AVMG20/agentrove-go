@@ -43,8 +43,9 @@
 }
 
 .description {
-  margin-top: var(--space-1);
   @include type.type-default;
+  // Under the title, past the icon.
+  padding-left: var(--space-5);
   color: var(--theme-text-tertiary);
 }
 

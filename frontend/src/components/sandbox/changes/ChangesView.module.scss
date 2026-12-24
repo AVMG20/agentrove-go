@@ -1,0 +1,98 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
+@use '@/styles/globals/responsive' as responsive;
+
+.changes {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  // A split pane can be phone-narrow on a wide screen: size by the pane.
+  container: changes / inline-size;
+}
+
+.header {
+  display: flex;
+  min-height: var(--space-12);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--theme-border);
+  padding: var(--space-2) var(--space-3);
+}
+
+.totals {
+  @include type.type-default;
+  display: flex;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  color: var(--theme-text-secondary);
+}
+
+.additions {
+  color: var(--theme-success);
+}
+
+.deletions {
+  color: var(--theme-error);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  margin-left: auto;
+}
+
+.action {
+  height: var(--space-8);
+  width: var(--space-8);
+  @include controls.touch-icon-button('svg', 1.125rem);
+
+  svg {
+    height: var(--space-4);
+    width: var(--space-4);
+  }
+}
+
+.spinning {
+  @include anim.spin;
+}
+
+.commit {
+  margin-left: var(--space-1-5);
+
+  svg {
+    height: var(--space-4);
+    width: var(--space-4);
+  }
+
+  @include responsive.media('touch') {
+    height: var(--touch-target);
+  }
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  transition: opacity var(--duration-base);
+
+  // Still the other list while the picked one loads.
+  &--stale {
+    opacity: 0.5;
+  }
+}
+
+.files {
+  padding-bottom: var(--space-10);
+}

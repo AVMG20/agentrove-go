@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Chat } from '@/types/chat.types';
 import type { WorkspaceBadge } from '@/hooks/queries/useSidebarChatLists';
 import { SidebarChatItem } from './SidebarChatItem';
@@ -28,9 +29,19 @@ interface SidebarChatRowProps {
   rowProps: ChatRowProps;
   // Inside a workspace folder the subtitle would repeat the folder name
   hideWorkspace?: boolean;
+  // Active threads: what it is doing and for how long, instead of its project
+  // and when it was last used.
+  activity?: ReactNode;
+  timestamp?: string;
 }
 
-export function SidebarChatRow({ chat, rowProps, hideWorkspace = false }: SidebarChatRowProps) {
+export function SidebarChatRow({
+  chat,
+  rowProps,
+  hideWorkspace = false,
+  activity,
+  timestamp,
+}: SidebarChatRowProps) {
   const {
     selectedChatId,
     splitChatIds,
@@ -63,6 +74,8 @@ export function SidebarChatRow({ chat, rowProps, hideWorkspace = false }: Sideba
       onDropdownClick={onDropdownClick}
       onMenuAt={onChatMenuAt}
       onArchive={onArchive}
+      activity={activity}
+      timestamp={timestamp}
     />
   );
 }

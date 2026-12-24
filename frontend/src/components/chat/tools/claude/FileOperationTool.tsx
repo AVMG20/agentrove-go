@@ -7,9 +7,10 @@ import type { ToolAggregate } from '@/types/tools.types';
 import type { ToolComponent } from '@/types/ui.types';
 import type { MessageAttachment } from '@/types/chat.types';
 import { AttachmentViewer } from '@/components/ui/attachment-viewer/AttachmentViewer';
+import { BOX_PROJECTS, tildePath } from '@/utils/box';
 import { ToolCard } from '../common/ToolCard/ToolCard';
 import { NumberedContent } from '../common/NumberedContent/NumberedContent';
-import { OpenInEditorButton } from '../common/OpenInEditorButton/OpenInEditorButton';
+import { OpenFileButton } from '../common/OpenFileButton/OpenFileButton';
 import toolIcon from './toolIcon.module.scss';
 import styles from './FileOperationTool.module.scss';
 
@@ -53,6 +54,11 @@ const OPERATION_CONFIGS: Record<'read' | 'edit' | 'write', OperationConfig> = {
     titles: { inProgress: 'Writing', completed: 'Wrote', failed: 'Failed to write' },
   },
 };
+
+// Paths in the box are absolute; inside a project the part that tells files
+// apart is what follows the project's folder.
+const PROJECT_ROOT = new RegExp(`^${BOX_PROJECTS}/[^/]+/`);
+const displayPath = (path: string) => tildePath(path.replace(PROJECT_ROOT, ''));
 
 const normalizeContent = (result: unknown): string => {
   if (typeof result === 'string') return result;
@@ -119,7 +125,7 @@ function InlineDiff({ oldContent, newContent }: { oldContent: string; newContent
   return (
     <div className={styles.diff}>
       {lines.map((line, idx) => (
-        <div key={idx} className={styles.line}>
+        <div key={idx} className={clsx(styles.line, styles[`line--${line.type}`])}>
           <span
             className={clsx(
               styles.gutter,
@@ -129,15 +135,7 @@ function InlineDiff({ oldContent, newContent }: { oldContent: string; newContent
           >
             {line.type === 'removed' ? '−' : line.type === 'added' ? '+' : ' '}
           </span>
-          <span
-            className={clsx(
-              styles.content,
-              line.type === 'removed' && styles['content--removed'],
-              line.type === 'added' && styles['content--added'],
-            )}
-          >
-            {line.content || '\u00A0'}
-          </span>
+          <span className={styles.content}>{line.content || '\u00A0'}</span>
         </div>
       ))}
     </div>
@@ -151,6 +149,7 @@ const FileOperationTool = memo(function FileOperationTool({
   const config = OPERATION_CONFIGS[variant];
   const Icon = config.icon;
   const filePath = (tool.input?.file_path as string | undefined) ?? '';
+  const shownPath = displayPath(filePath);
 
   const renderContent = () => {
     if (variant === 'read') {
@@ -187,16 +186,16 @@ const FileOperationTool = memo(function FileOperationTool({
       title={(status) => {
         switch (status) {
           case 'completed':
-            return `${config.titles.completed} ${filePath}`;
+            return `${config.titles.completed} ${shownPath}`;
           case 'failed':
-            return `${config.titles.failed} ${filePath}`;
+            return `${config.titles.failed} ${shownPath}`;
           default:
-            return `${config.titles.inProgress} ${filePath}`;
+            return `${config.titles.inProgress} ${shownPath}`;
         }
       }}
       loadingContent={config.loadingContent}
       error={tool.error}
-      actions={filePath ? <OpenInEditorButton filePath={filePath} /> : null}
+      actions={filePath ? <OpenFileButton filePath={filePath} /> : null}
     >
       {hasContent ? renderContent() : null}
     </ToolCard>

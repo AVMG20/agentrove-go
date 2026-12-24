@@ -6,8 +6,6 @@
 .table-wrap {
   margin: var(--space-5) 0;
   overflow-x: auto;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-xl);
 }
 
 .table {
@@ -25,23 +23,9 @@
   }
 }
 
-.thead {
-  background-color: var(--theme-surface-secondary);
-}
-
 .tbody {
-  background-color: var(--theme-surface);
-
   > * + * {
     border-top: 1px solid var(--theme-border);
-  }
-}
-
-.tr {
-  @include anim.transition-colors;
-
-  @include responsive.hover {
-    background-color: var(--theme-surface-secondary);
   }
 }
 
@@ -54,16 +38,15 @@
 
 .th {
   @include type.type-default(500);
-  padding: var(--space-2) var(--space-3-5);
+  padding: var(--space-2) var(--space-6) var(--space-2) 0;
   text-align: left;
   color: var(--theme-text-tertiary);
 }
 
 .td {
   @include type.type-body;
-  padding: var(--space-2-5) var(--space-3-5);
+  padding: var(--space-2) var(--space-6) var(--space-2) 0;
   font-variant-numeric: tabular-nums;
-  color: var(--theme-text-secondary);
 }
 
 .h1 {
@@ -97,7 +80,6 @@
 .p {
   margin-bottom: var(--space-3);
   white-space: pre-wrap;
-  color: var(--theme-text-secondary);
   overflow-wrap: anywhere;
 
   &:last-child {
@@ -124,11 +106,10 @@
 
 .code-inline {
   @include type.type-mono;
-  border: 1px solid colors.theme-color('border', 0.7);
   border-radius: var(--radius-sm);
-  padding: 0.0625rem var(--space-1);
+  padding: 0.125rem var(--space-1);
   // A tint rather than a fill, so it reads on the page, a table or a bubble.
-  background-color: colors.theme-color('text-primary', 0.06);
+  background-color: colors.theme-color('text-primary', 0.08);
   font-size: 0.85em;
   line-height: inherit;
   color: var(--theme-text-primary);
@@ -141,8 +122,7 @@
 .plain-pre {
   @include type.type-mono(0.8125rem, 1.375rem);
   overflow-x: auto;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background-color: var(--theme-surface-secondary);
   padding: var(--space-3) var(--space-4);
 }
@@ -156,7 +136,6 @@
   margin-bottom: var(--space-3);
   padding-left: var(--space-5);
   list-style: disc;
-  color: var(--theme-text-secondary);
 
   > * + * {
     margin-top: var(--space-1);
@@ -167,7 +146,6 @@
   margin-bottom: var(--space-3);
   padding-left: var(--space-5);
   list-style: decimal;
-  color: var(--theme-text-secondary);
 
   > * + * {
     margin-top: var(--space-1);
@@ -176,7 +154,6 @@
 
 .li {
   padding-left: var(--space-1);
-  color: var(--theme-text-secondary);
 
   &::marker {
     color: var(--theme-text-quaternary);
@@ -185,10 +162,9 @@
 
 .blockquote {
   margin: var(--space-3) 0;
-  border-left: 2px solid var(--theme-border-hover);
+  border-left: 3px solid var(--theme-border-secondary);
   padding-left: var(--space-4);
-  font-style: italic;
-  color: var(--theme-text-tertiary);
+  color: var(--theme-text-secondary);
 }
 
 .link {
@@ -205,13 +181,8 @@
 
 .file-link {
   @include type.type-mono;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-sm);
-  padding: 0.0625rem var(--space-1);
   font-size: 0.85em;
   line-height: inherit;
-  background-color: var(--theme-surface-secondary);
-  text-decoration: underline;
   cursor: pointer;
 }
 

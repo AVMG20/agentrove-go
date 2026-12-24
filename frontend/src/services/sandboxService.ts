@@ -1,24 +1,19 @@
 import { apiClient } from '@/lib/api';
 import { buildQueryString, ensureResponse, serviceCall } from '@/services/base/BaseService';
-import { NotFoundError, ValidationError } from '@/services/base/ServiceError';
+import { NotFoundError } from '@/services/base/ServiceError';
 import type {
   DiffMode,
   FileContent,
   FileMetadata,
   GitBranchesData,
-  GitChangedPathsData,
   GitDiffStatsData,
   GitFetchBaseData,
   GitCheckoutData,
   GitCommitResult,
   GitCreateBranchResult,
   GitDiffData,
-  GitFileBaselineData,
   GitPushPullResult,
   GitRemoteUrlData,
-  SearchParams,
-  SearchResponse,
-  UpdateFileResult,
 } from '@/types/sandbox.types';
 import { validateRequired } from '@/utils/validation';
 
@@ -58,39 +53,6 @@ async function getFileContent(sandboxId: string, filePath: string): Promise<File
   });
 }
 
-async function updateFile(
-  sandboxId: string,
-  filePath: string,
-  content: string,
-  // The version the edit started from; the backend answers 409 if the file changed since.
-  baseVersion?: string,
-): Promise<UpdateFileResult> {
-  validateRequired(sandboxId, 'Sandbox ID');
-  validateRequired(filePath, 'File path');
-  if (content === null || content === undefined) {
-    throw new ValidationError('Content is required');
-  }
-
-  return serviceCall(async () => {
-    const response = await apiClient.put<UpdateFileResult>(`/sandbox/${sandboxId}/files`, {
-      file_path: filePath,
-      content,
-      base_version: baseVersion,
-    });
-
-    return ensureResponse(response, 'Update file operation returned no response');
-  });
-}
-
-async function downloadZip(sandboxId: string): Promise<Blob> {
-  validateRequired(sandboxId, 'Sandbox ID');
-
-  return serviceCall(async () => {
-    const response = await apiClient.getBlob(`/sandbox/${sandboxId}/download-zip`);
-    return ensureResponse(response, 'Download failed: No response received');
-  });
-}
-
 async function getGitDiff(
   sandboxId: string,
   mode: DiffMode = 'all',
@@ -107,18 +69,6 @@ async function getGitDiff(
     });
     const response = await apiClient.get<GitDiffData>(`/sandbox/${sandboxId}/git/diff${qs}`);
     return ensureResponse(response, 'Failed to get git diff');
-  });
-}
-
-async function getGitChangedPaths(sandboxId: string, cwd?: string): Promise<GitChangedPathsData> {
-  validateRequired(sandboxId, 'Sandbox ID');
-
-  return serviceCall(async () => {
-    const qs = buildQueryString({ cwd });
-    const response = await apiClient.get<GitChangedPathsData>(
-      `/sandbox/${sandboxId}/git/changed-paths${qs}`,
-    );
-    return ensureResponse(response, 'Failed to get changed paths');
   });
 }
 
@@ -143,23 +93,6 @@ async function fetchGitBase(sandboxId: string, cwd?: string): Promise<GitFetchBa
       `/sandbox/${sandboxId}/git/fetch-base${qs}`,
     );
     return ensureResponse(response, 'Failed to fetch base branch');
-  });
-}
-
-async function getGitFileBaseline(
-  sandboxId: string,
-  path: string,
-  cwd?: string,
-): Promise<GitFileBaselineData> {
-  validateRequired(sandboxId, 'Sandbox ID');
-  validateRequired(path, 'File path');
-
-  return serviceCall(async () => {
-    const qs = buildQueryString({ path, cwd });
-    const response = await apiClient.get<GitFileBaselineData>(
-      `/sandbox/${sandboxId}/git/file-baseline${qs}`,
-    );
-    return ensureResponse(response, 'Failed to get file baseline');
   });
 }
 
@@ -293,35 +226,12 @@ async function getGitRemoteUrl(sandboxId: string, cwd?: string): Promise<GitRemo
   });
 }
 
-async function searchInFiles(sandboxId: string, params: SearchParams): Promise<SearchResponse> {
-  validateRequired(sandboxId, 'Sandbox ID');
-  validateRequired(params.query, 'Search query');
-
-  return serviceCall(async () => {
-    const qs = buildQueryString({
-      q: params.query,
-      cwd: params.cwd,
-      case_sensitive: params.caseSensitive || undefined,
-      regex: params.regex || undefined,
-      whole_word: params.wholeWord || undefined,
-      include: params.include || undefined,
-      exclude: params.exclude || undefined,
-    });
-    const response = await apiClient.get<SearchResponse>(`/sandbox/${sandboxId}/search${qs}`);
-    return ensureResponse(response, 'Failed to search files');
-  });
-}
-
 export const sandboxService = {
   getSandboxFilesMetadata,
   getFileContent,
-  updateFile,
-  downloadZip,
   getGitDiff,
-  getGitChangedPaths,
   getGitDiffStats,
   fetchGitBase,
-  getGitFileBaseline,
   getGitBranches,
   checkoutGitBranch,
   gitCommit,
@@ -331,5 +241,4 @@ export const sandboxService = {
   gitRestoreFile,
   gitRestoreAll,
   getGitRemoteUrl,
-  searchInFiles,
 };

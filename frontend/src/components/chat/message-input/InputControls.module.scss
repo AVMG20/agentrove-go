@@ -1,15 +1,15 @@
 @use '@/styles/globals/responsive' as responsive;
 
+// Desktop: the controls flow in the field's own row, beside the attach button.
 .input-controls {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-1);
+  display: contents;
 
   // Phones: the footer row around it scrolls sideways (Input.module.scss), so
   // the chips keep their width rather than squashing.
   @include responsive.media('mobile') {
+    display: flex;
     flex-shrink: 0;
+    align-items: center;
     gap: var(--space-1-5);
 
     > * {

@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } fr
 import { MessageCircleQuestion, MessageSquarePlus } from 'lucide-react';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { InlineAskPanel } from '@/components/chat/inline-ask/InlineAskPanel';
-import { useUIStore, type ChatTextSelection } from '@/store/uiStore';
+import { useUIStore, type ComposerSelection } from '@/store/uiStore';
 import { isCoarsePointer } from '@/utils/device';
 import styles from './ChatSelectionActions.module.scss';
 
@@ -22,8 +22,7 @@ const TOOLBAR_CLEARANCE = 44;
 const TOUCH_SETTLE_MS = 250;
 
 // Selection geometry in scroller-content coordinates, so the toolbar and ask
-// panel scroll with the message they anchor to (same feel as the editor's
-// Monaco content widget).
+// panel scroll with the message they anchor to.
 interface SelectionAnchor {
   text: string;
   top: number;
@@ -40,14 +39,14 @@ interface ChatSelectionActionsProps {
   scrollerRef: RefObject<HTMLDivElement | null>;
 }
 
-// Chat-page counterpart of the editor selection actions ("Add to chat" / "Ask").
+// Actions on text selected in the conversation: "Add to chat" / "Ask".
 export const ChatSelectionActions = memo(function ChatSelectionActions({
   chatId,
   scrollerRef,
 }: ChatSelectionActionsProps) {
   const [anchor, setAnchor] = useState<SelectionAnchor | null>(null);
   const [ask, setAsk] = useState<{
-    selection: ChatTextSelection;
+    selection: ComposerSelection;
     top: number;
     left: number;
     nonce: number;
@@ -137,7 +136,7 @@ export const ChatSelectionActions = memo(function ChatSelectionActions({
 
   const handleAddToChat = () => {
     if (!chatId || !anchor) return;
-    useUIStore.getState().addComposerSelection(chatId, { kind: 'chat', text: anchor.text });
+    useUIStore.getState().addComposerSelection(chatId, { text: anchor.text });
     // Collapse so the chip is clear feedback and the toolbar doesn't linger.
     document.getSelection()?.removeAllRanges();
     setAnchor(null);
@@ -151,7 +150,7 @@ export const ChatSelectionActions = memo(function ChatSelectionActions({
       ? Math.max(EDGE_GAP, scroller.clientWidth - width - EDGE_GAP)
       : EDGE_GAP;
     setAsk((prev) => ({
-      selection: { kind: 'chat', text: anchor.text },
+      selection: { text: anchor.text },
       top: anchor.bottom,
       left: Math.min(Math.max(anchor.left, EDGE_GAP), maxLeft),
       // Nonce remounts the panel so a new selection starts a fresh question/answer.

@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { HTMLAttributes } from 'react';
 import clsx from 'clsx';
 import { Check, Copy } from 'lucide-react';
+import { escapeHtml } from '../code/codeHtml';
+import { useHighlighter } from '../code/useHighlighter';
 import { Button } from '../primitives/Button/Button';
 import styles from './CodeBlock.module.scss';
 
@@ -14,6 +16,11 @@ export function CodeBlock({ language, codeContent, className, ...props }: CodeBl
   // Copied state lives here, not in MarkDown, so a copy click doesn't
   // change the components mapping identity and re-parse every memoized block.
   const [isCopied, setIsCopied] = useState(false);
+  const highlighter = useHighlighter();
+  const html = useMemo(
+    () => highlighter?.highlight(codeContent, language) ?? escapeHtml(codeContent),
+    [highlighter, codeContent, language],
+  );
 
   const handleCopy = () => {
     navigator.clipboard.writeText(codeContent);
@@ -38,9 +45,11 @@ export function CodeBlock({ language, codeContent, className, ...props }: CodeBl
         </Button>
       </div>
       <pre className={styles['code-pre']}>
-        <code className={clsx(className, styles['code-content'])} {...props}>
-          {codeContent}
-        </code>
+        <code
+          className={clsx(className, 'hljs', styles['code-content'])}
+          {...props}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
       </pre>
     </div>
   );

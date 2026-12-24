@@ -10,44 +10,6 @@ import {
   toDownloadUrl,
 } from '@/utils/attachmentUrl';
 
-const LANGUAGE_MAP: Record<string, string> = {
-  ts: 'typescript',
-  tsx: 'typescript',
-  js: 'javascript',
-  jsx: 'javascript',
-  css: 'css',
-  scss: 'scss',
-  less: 'less',
-  html: 'html',
-  json: 'json',
-  py: 'python',
-  java: 'java',
-  cpp: 'cpp',
-  c: 'c',
-  h: 'c',
-  hpp: 'cpp',
-  rs: 'rust',
-  go: 'go',
-  rb: 'ruby',
-  php: 'php',
-  cs: 'csharp',
-  sql: 'sql',
-  md: 'markdown',
-  yaml: 'yaml',
-  yml: 'yaml',
-  toml: 'toml',
-  sh: 'shell',
-  bash: 'shell',
-  zsh: 'shell',
-  txt: 'plaintext',
-  xml: 'xml',
-  graphql: 'graphql',
-  gql: 'graphql',
-  svelte: 'svelte',
-  vue: 'vue',
-  astro: 'astro',
-};
-
 const LEADING_SLASH_RE = /^\.?\/+/;
 
 export function sortFiles(files: FileStructure[]): FileStructure[] {
@@ -80,19 +42,6 @@ export function getDefaultFilename(fileType: string, index: number): string {
     default:
       return `file-${index}`;
   }
-}
-
-export function getAncestorFolderPaths(path: string): string[] {
-  const segments = path.split('/');
-  const ancestors: string[] = [];
-  let prefix = '';
-  for (let i = 0; i < segments.length - 1; i++) {
-    const segment = segments[i];
-    if (!segment) continue;
-    prefix = prefix ? `${prefix}/${segment}` : segment;
-    ancestors.push(prefix);
-  }
-  return ancestors;
 }
 
 export function findFileInStructure(
@@ -143,13 +92,6 @@ export function parseFileHref(href: string): { path: string; line?: number } | n
   } catch {
     return null;
   }
-}
-
-export function detectLanguage(path: string): string {
-  if (!path) return 'javascript';
-
-  const extension = path.split('.').pop()?.toLowerCase() || '';
-  return LANGUAGE_MAP[extension] || 'plaintext';
 }
 
 export function filterChatAttachmentFiles(
@@ -270,18 +212,6 @@ export function buildFileStructureFromSandboxFiles(sandboxFiles: FileMetadata[])
   }
 
   return sortFiles(fileStructure);
-}
-
-export function hasActualFiles(files: FileStructure[]): boolean {
-  for (const file of files) {
-    if (file.type === 'file') {
-      return true;
-    }
-    if (file.type === 'folder' && file.children && hasActualFiles(file.children)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 export function traverseFileStructure<T>(

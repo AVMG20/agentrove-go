@@ -1,7 +1,4 @@
 // App-level global stylesheet — the only place global CSS is emitted.
-// During the Tailwind→SCSS migration this coexists with globals.css; once migration
-// completes, the remaining globals.css content (fonts, mermaid/monaco overrides) moves
-// here and globals.css + Tailwind are deleted.
 
 @use './globals/globals';
 
@@ -25,8 +22,7 @@
   font-display: swap;
 }
 
-// Third-party render targets (mermaid SVG, monaco widgets) — global because the
-// libraries own the DOM, so CSS modules can't reach it.
+// Mermaid renders its own SVG, so CSS modules can't reach it.
 
 .mermaid-container {
   font-family: var(--font-sans);
@@ -59,22 +55,6 @@
   }
 }
 
-// Monaco peek widget (go-to-definition / references): monaco's CSS sets no
-// font-size on the results tree, so it inherits the page's root font while
-// the editor renders at 14px. Pin the widget chrome to the editor scale and pad
-// labels away from the fixed-width twistie chevron.
-.monaco-editor .peekview-widget .head .peekview-title {
-  font-size: 14px;
-}
-
-.monaco-editor .reference-zone-widget .ref-tree {
-  font-size: 14px;
-
-  .monaco-tl-contents {
-    padding-left: 3px;
-  }
-}
-
 // Cross-boundary utility classes — real class names consumed outside JSX class
 // composition (rehype hast transforms), so they can't be CSS modules.
 
@@ -93,4 +73,66 @@
 // @mention / /command highlight (see HighlightedText.MENTION_PILL_CLASSNAME)
 .mention-pill {
   color: var(--theme-token-highlight);
+}
+
+// Syntax colours (components/ui/code): highlight.js emits its own class names.
+.hljs {
+  &-keyword,
+  &-selector-tag,
+  &-template-tag,
+  &-doctag {
+    color: var(--syntax-keyword);
+  }
+
+  &-string,
+  &-regexp,
+  &-link,
+  &-addition {
+    color: var(--syntax-string);
+  }
+
+  &-number,
+  &-literal,
+  &-symbol,
+  &-bullet {
+    color: var(--syntax-number);
+  }
+
+  &-title,
+  &-section,
+  &-name {
+    color: var(--syntax-title);
+  }
+
+  &-type,
+  &-built_in,
+  &-selector-class,
+  &-selector-id {
+    color: var(--syntax-type);
+  }
+
+  &-attr,
+  &-attribute,
+  &-meta,
+  &-variable,
+  &-template-variable {
+    color: var(--syntax-meta);
+  }
+
+  &-comment,
+  &-quote {
+    color: var(--theme-text-tertiary);
+  }
+
+  &-deletion {
+    color: var(--theme-error);
+  }
+
+  &-emphasis {
+    font-style: italic;
+  }
+
+  &-strong {
+    font-weight: 600;
+  }
 }

@@ -11,7 +11,7 @@ import {
 } from './tileHelpers';
 import type { ViewType } from '@/types/ui.types';
 
-const ALL_VIEWS: ViewType[] = ['agent', 'diff', 'editor', 'terminal'];
+const ALL_VIEWS: ViewType[] = ['agent', 'diff', 'terminal', 'browser'];
 
 describe('activeSplitSlot', () => {
   it('returns the focused split slot when it is bound to a chat', () => {
@@ -51,7 +51,7 @@ describe('tileIdToViewType', () => {
   });
 
   it('returns a bare primary tile unchanged', () => {
-    expect(tileIdToViewType('editor')).toBe('editor');
+    expect(tileIdToViewType('terminal')).toBe('terminal');
   });
 });
 

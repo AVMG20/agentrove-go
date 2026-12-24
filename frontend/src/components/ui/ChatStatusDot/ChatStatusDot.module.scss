@@ -44,8 +44,7 @@
 }
 
 .dot--running {
-  // Working is the common case; a muted grey keeps a busy list calm.
-  background-color: var(--theme-text-quaternary);
+  background-color: var(--theme-info);
 }
 
 .dot--completed {

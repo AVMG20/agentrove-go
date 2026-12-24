@@ -20,16 +20,15 @@
   align-items: center;
   gap: var(--space-2-5);
   border-radius: var(--radius-md);
+  min-height: var(--space-9);
+  padding-inline: var(--space-2);
   text-align: left;
 
-  // Phones: the whole row is the button, a finger tall, and shows the press.
   @include responsive.media('touch') {
     min-height: var(--touch-target);
-    margin-inline: calc(var(--space-1) * -1);
-    padding-inline: var(--space-1);
   }
 
-  @include responsive.active((active)) {
+  @include responsive.active((active, hover)) {
     background-color: var(--theme-surface-hover);
   }
 }

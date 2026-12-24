@@ -6,11 +6,6 @@ export default defineConfig({
   plugins: [react()],
   // SCSS compiles through sass-embedded's modern compiler API — Vite 7's only mode, so
   // no `css.preprocessorOptions.scss.api` setting is needed.
-  worker: {
-    // @pierre/diffs ships an imported worker entry, so builds need module
-    // workers instead of Vite's default IIFE output.
-    format: 'es',
-  },
   optimizeDeps: {
     include: ['mermaid', '@tanstack/react-query'],
     esbuildOptions: {
@@ -25,10 +20,9 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
-        // Long-lived vendor chunks for caching. Everything else (Monaco, xterm,
-        // mermaid, markdown, Shiki grammars) is split by its dynamic imports;
-        // grouping those by hand pulled Vite's preload helper, and with it
-        // Monaco's CSS, into the initial load.
+        // Long-lived vendor chunks for caching. Everything else (xterm, mermaid,
+        // markdown, xlsx) is split by its dynamic imports; grouping those by hand
+        // pulled Vite's preload helper into the initial load.
         manualChunks(id) {
           if (!id.includes('/node_modules/')) return undefined;
           if (

@@ -1,0 +1,22 @@
+@use '@/styles/globals/typography' as type;
+
+// What the thread is doing, on a second line under its title.
+.activity {
+  @include type.type-meta;
+  @include type.type-overflow;
+  color: var(--theme-text-tertiary);
+
+  &--done {
+    color: var(--theme-success);
+  }
+
+  &--blocked {
+    font-weight: 500;
+    color: var(--theme-warning);
+  }
+}
+
+.project {
+  font-weight: 400;
+  color: var(--theme-text-quaternary);
+}

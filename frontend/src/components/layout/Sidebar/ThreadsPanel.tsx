@@ -14,12 +14,13 @@ import {
   useUpdateSidebarFolderOrderMutation,
 } from '@/hooks/queries/useSettingsQueries';
 import toast from 'react-hot-toast';
+import { ActiveThreads } from './ActiveThreads';
 import { SidebarActions } from './SidebarActions';
 import { SidebarChatList } from './SidebarChatList';
 import { SidebarOverlays } from './SidebarOverlays';
-import { WorkingSessionsCard } from './WorkingSessionsCard';
 import { type ChatRowProps } from './SidebarChatRow';
 import { buildRecentChatSections, moveFolder, type FolderDropPlacement } from './sidebarGrouping';
+import { useActiveSessions } from './useActiveSessions';
 import { useSidebarChatActions } from './useSidebarChatActions';
 import { useSidebarWorkspaceActions } from './useSidebarWorkspaceActions';
 import { countActiveSidebarFilters, dropMissingWorkspaceFilter } from '@/store/sidebarFilters';
@@ -87,10 +88,20 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
     [pinnedChats, recentChats],
   );
 
+  const groupBy = filters.groupBy;
+  const activeSessions = useActiveSessions(streamingChatIdSet, completedChatIds);
+  // Sorting or filtering by status already says which threads are active.
+  const showActive = groupBy !== 'status' && filters.statuses.length === 0;
+  const activeIds = useMemo(
+    () => new Set(showActive ? activeSessions.map((session) => session.chatId) : []),
+    [showActive, activeSessions],
+  );
+
   const hasActiveFilters = countActiveSidebarFilters(filters) > 0;
   // Status filters OR together (any selected badge state matches); workspace ANDs with them.
   const chatMatchesFilters = useCallback(
     (chat: Chat) => {
+      if (activeIds.has(chat.id)) return false;
       if (filters.workspaceId && chat.workspace_id !== filters.workspaceId) return false;
       if (filters.statuses.length === 0) return true;
       return (
@@ -100,15 +111,15 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
         (filters.statuses.includes('needs-you') && blockedChatIdSet.has(chat.id))
       );
     },
-    [filters, streamingChatIdSet, completedChatIds, blockedChatIdSet],
+    [filters, activeIds, streamingChatIdSet, completedChatIds, blockedChatIdSet],
   );
   const visiblePinnedChats = useMemo(
-    () => (hasActiveFilters ? pinnedChats.filter(chatMatchesFilters) : pinnedChats),
-    [hasActiveFilters, pinnedChats, chatMatchesFilters],
+    () => pinnedChats.filter(chatMatchesFilters),
+    [pinnedChats, chatMatchesFilters],
   );
   const visibleRecentChats = useMemo(
-    () => (hasActiveFilters ? recentChats.filter(chatMatchesFilters) : recentChats),
-    [hasActiveFilters, recentChats, chatMatchesFilters],
+    () => recentChats.filter(chatMatchesFilters),
+    [recentChats, chatMatchesFilters],
   );
   const hasVisibleContent = visiblePinnedChats.length > 0 || visibleRecentChats.length > 0;
 
@@ -116,7 +127,6 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
   const folderOrder = useSettingsQuery().data?.sidebar_folder_order;
   const updateFolderOrder = useUpdateSidebarFolderOrderMutation();
 
-  const groupBy = filters.groupBy;
   const recentChatSections = useMemo(
     () =>
       buildRecentChatSections({
@@ -209,7 +219,12 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
         hasAnyContent={hasAnyContent}
         visiblePinnedChats={visiblePinnedChats}
         visibleRecentChats={visibleRecentChats}
-        hasVisibleContent={hasVisibleContent}
+        isFilteredEmpty={hasActiveFilters && !hasVisibleContent}
+        activeThreads={
+          activeIds.size > 0 && (
+            <ActiveThreads sessions={activeSessions} chatsById={chatsById} rowProps={rowProps} />
+          )
+        }
         recentChatSections={recentChatSections}
         rowProps={rowProps}
         filters={filters}
@@ -220,15 +235,6 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
         onLoadMore={loadMore}
         onNewWorkspaceThread={workspaceActions.handleNewWorkspaceThread}
         onMoveFolder={handleMoveFolder}
-      />
-
-      <WorkingSessionsCard
-        chatsById={chatsById}
-        workspaceBadgeById={workspaceBadgeById}
-        workingChatIds={streamingChatIdSet}
-        completedChatIds={completedChatIds}
-        blockedChatIds={blockedChatIdSet}
-        onSelect={chatActions.handleChatSelect}
       />
 
       <SidebarOverlays

@@ -5,8 +5,7 @@
 .scroll {
   flex: 1;
   overflow-y: auto;
-  padding-inline: var(--space-5);
-  padding-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-3);
 }
 
 .empty {
@@ -20,18 +19,15 @@
   margin-bottom: var(--space-1);
 }
 
-// Rows are 1px apart so adjacent hover/active fills don't fuse into one block
 .rows {
   display: flex;
   flex-direction: column;
-  gap: 1px;
 }
 
 .group-label {
   @include type.type-meta;
   @include type.type-overflow;
-  padding-top: var(--space-1-5);
-  padding-bottom: var(--space-1);
+  padding: var(--space-1-5) var(--space-2) var(--space-1);
   color: var(--theme-text-quaternary);
 }
 
@@ -64,7 +60,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  padding-block: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
   color: var(--theme-text-tertiary);
 
   @include responsive.hover {

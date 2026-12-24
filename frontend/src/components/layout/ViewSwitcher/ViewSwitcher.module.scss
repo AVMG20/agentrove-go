@@ -1,10 +1,11 @@
-@use '@/styles/globals/colors' as colors;
+@use '@/styles/globals/typography' as type;
 @use '@/styles/globals/animations' as anim;
 @use '@/styles/globals/responsive' as responsive;
 @use '@/styles/globals/controls' as controls;
 
 .view-switcher {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--space-0-5);
 
@@ -14,42 +15,28 @@
 
   // Phones switch views from the tab bar at the bottom (MobileTabBar).
   @include responsive.hide('mobile');
-
-  @include responsive.media('desktop') {
-    gap: var(--space-1-5);
-  }
 }
 
-// Diff / files / terminal / browser (and artifact): one segmented control on
-// desktop, a recessed track with the on-screen views lit inside it.
 .segment {
   display: flex;
   align-items: center;
   gap: inherit;
-
-  @include responsive.media('desktop') {
-    gap: 1px;
-    border: 1px solid var(--theme-border);
-    border-radius: var(--radius-lg);
-    background-color: colors.theme-color('surface', 0.55);
-    padding: 2px;
-  }
 }
 
 .view-button {
+  @include type.type-default(500);
   @include anim.transition-colors;
   @include controls.press-feedback;
+  @include controls.focus-ring;
+  position: relative;
   display: flex;
+  height: var(--space-8);
   align-items: center;
   justify-content: center;
+  gap: var(--space-1-5);
   border-radius: var(--radius-md);
-  padding: var(--space-1-5);
+  padding-inline: var(--space-2);
   color: var(--theme-text-tertiary);
-
-  // Dark mode rests one step dimmer than light
-  :global([data-theme='dark']) & {
-    color: var(--theme-text-quaternary);
-  }
 
   @include responsive.hover {
     background-color: var(--theme-surface-hover);
@@ -62,22 +49,10 @@
     color: var(--theme-text-primary);
   }
 
-  &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px colors.theme-color('accent', 0.4);
+  @include responsive.media('touch') {
+    height: var(--touch-target);
+    min-width: var(--touch-target);
   }
-
-  // Inside the desktop track: a hair smaller, so the track fits the bar.
-  @include responsive.media('desktop') {
-    padding: var(--space-1);
-
-    &[aria-pressed='true'] {
-      box-shadow: var(--shadow-xs);
-    }
-  }
-
-  // Tablets: finger-sized, the glyph centred in the bigger box.
-  @include controls.touch-icon-button('.icon');
 }
 
 .icon {
@@ -85,25 +60,21 @@
   width: var(--space-4);
 }
 
-// The session panel toggle beside the track, sized to line up with it.
-.view-button--standalone {
-  @include responsive.media('desktop') {
-    padding: var(--space-1-5);
+// Names beside the icons while the bar has room for them next to the title.
+.label {
+  @container title-bar (max-width: 56rem) {
+    display: none;
   }
 }
 
 // A version the user hasn't had on screen yet.
-.view-button--dot {
-  position: relative;
-
-  &::after {
-    position: absolute;
-    top: var(--space-1);
-    right: var(--space-1);
-    height: 6px;
-    width: 6px;
-    border-radius: var(--radius-full);
-    background-color: var(--theme-accent);
-    content: '';
-  }
+.view-button--dot::after {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  height: 6px;
+  width: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--theme-accent);
+  content: '';
 }

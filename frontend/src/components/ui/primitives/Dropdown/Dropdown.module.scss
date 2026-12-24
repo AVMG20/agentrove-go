@@ -8,6 +8,7 @@
 
 .dropdown {
   position: relative;
+  min-width: 0;
 }
 
 .trigger {
@@ -40,6 +41,7 @@
   min-width: 0;
   align-items: center;
   gap: var(--space-1);
+  max-width: 100%;
   padding: 0;
   color: var(--theme-text-secondary);
 
@@ -47,8 +49,8 @@
   @include responsive.media('desktop') {
     gap: var(--space-1-5);
     border-radius: var(--radius-md);
-    padding: var(--space-1) var(--space-2);
-    color: var(--theme-text-tertiary);
+    height: var(--space-7);
+    padding-inline: var(--space-2);
 
     @include responsive.hover {
       background-color: var(--theme-surface-hover);
@@ -64,15 +66,9 @@
     }
   }
 
-  // Phones: a labelled chip in the composer's swipeable controls row, so the
-  // current model, effort and mode stay readable (the label shows even where
-  // compactOnMobile would leave only the icon).
+  // Phones: a labelled chip in the composer's swipeable controls row.
   @include responsive.media('mobile') {
     @include controls.toolbar-chip;
-
-    .label-slot--compact {
-      display: block;
-    }
 
     .trigger-label {
       @include type.type-default(500);
@@ -102,15 +98,16 @@
 // triggerVariant="toolbar" — matches the ToggleDropdown trigger so mixed controls
 // in the composer selector row read as one family (icon always visible, muted label).
 .trigger-toolbar {
-  @include type.type-meta;
+  @include type.type-default(500);
   @include anim.transition-colors;
   display: inline-flex;
   min-width: 0;
   align-items: center;
   gap: var(--space-1-5);
   border-radius: var(--radius-md);
-  padding: var(--space-1) var(--space-1-5);
-  color: var(--theme-text-tertiary);
+  min-height: var(--space-7);
+  padding-inline: var(--space-1-5);
+  color: var(--theme-text-secondary);
 
   @include responsive.hover {
     background-color: var(--theme-surface-hover);
@@ -124,8 +121,8 @@
 }
 
 .trigger-icon {
-  height: var(--space-3);
-  width: var(--space-3);
+  height: var(--space-3-5);
+  width: var(--space-3-5);
   flex-shrink: 0;
   color: var(--theme-text-tertiary);
 
@@ -141,33 +138,14 @@
   .trigger-toolbar & {
     color: var(--theme-text-quaternary);
   }
-
-  // compactOnMobile: the icon stands in for the label only below the sm breakpoint
-  &--responsive {
-    @include responsive.media('sm-up') {
-      display: none;
-    }
-  }
 }
 
 .label-slot {
   min-width: 0;
-
-  &--compact {
-    display: none;
-
-    @include responsive.media('sm-up') {
-      display: block;
-    }
-  }
-
-  &--hidden {
-    display: none;
-  }
 }
 
 .trigger-label {
-  @include type.type-meta(500);
+  @include type.type-default(500);
   @include type.type-overflow;
   display: block;
   color: var(--theme-text-secondary);
@@ -177,7 +155,6 @@
   }
 
   .trigger-toolbar & {
-    font-weight: 400;
     color: inherit;
   }
 }
@@ -193,15 +170,7 @@
     transform: rotate(180deg);
   }
 
-  &--responsive {
-    display: none;
-
-    @include responsive.media('sm-up') {
-      display: block;
-    }
-  }
-
-  // Desktop composer footer: the chevron is what makes a bare label read as a
+  // Desktop composer: the chevron is what makes a bare label read as a
   // picker. Phones open these as sheets from a swipeable row and skip it.
   &--text {
     display: none;
@@ -220,9 +189,8 @@
   position: absolute;
   border: 1px solid var(--theme-border);
   border-radius: var(--radius-xl);
-  background-color: colors.theme-color('surface-secondary', 0.95);
+  background-color: var(--theme-surface-secondary);
   box-shadow: var(--shadow-medium);
-  backdrop-filter: blur(24px) saturate(1.5);
 
   &--bottom {
     top: 100%;

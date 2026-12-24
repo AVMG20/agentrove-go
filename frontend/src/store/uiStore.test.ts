@@ -26,10 +26,8 @@ beforeEach(() => {
     activeAgentTile: 'agent:primary',
     focusedTile: null,
     layoutsByChat: {},
-    editorByChat: {},
     currentWorkspaceChatId: null,
-    pendingFileOpen: null,
-    fileOpenNonce: 0,
+    openedFile: null,
     composerSelectionsByChat: {},
     subagentByChat: {},
     artifactByChat: {},
@@ -91,15 +89,12 @@ describe('theme', () => {
 });
 
 describe('composer selections', () => {
-  const chatSel = (text: string) => ({ kind: 'chat' as const, text });
+  const chatSel = (text: string) => ({ text });
 
   it('appends selections per chat, keeping order', () => {
     state().addComposerSelection('c1', chatSel('a'));
     state().addComposerSelection('c1', chatSel('b'));
-    expect(state().composerSelectionsByChat.c1.map((s) => 'text' in s && s.text)).toEqual([
-      'a',
-      'b',
-    ]);
+    expect(state().composerSelectionsByChat.c1.map((s) => s.text)).toEqual(['a', 'b']);
   });
 
   it('removes a selection by index', () => {
@@ -123,48 +118,6 @@ describe('composer selections', () => {
   });
 });
 
-describe('openFileInEditor', () => {
-  it('records the pending open, adds the editor tab, and bumps the nonce on re-open', () => {
-    state().openFileInEditor('a.ts', 'c1', 12);
-    expect(state().pendingFileOpen).toMatchObject({
-      path: 'a.ts',
-      chatId: 'c1',
-      line: 12,
-      nonce: 1,
-    });
-    expect(state().openTabs).toContain('editor');
-
-    state().openFileInEditor('a.ts', 'c1', 12);
-    // Same path/line re-opens must still register (nonce increments) so the
-    // editor re-focuses after the user scrolled away.
-    expect(state().pendingFileOpen?.nonce).toBe(2);
-  });
-
-  it('keeps incrementing the nonce after a consumer clears pendingFileOpen', () => {
-    state().openFileInEditor('a.ts', 'c1', 12);
-    // Consumers null the pending open — a restarted nonce would repeat a
-    // path:line:nonce key and the editor would skip the jump as already applied.
-    useUIStore.setState({ pendingFileOpen: null });
-    state().openFileInEditor('a.ts', 'c1', 12);
-    expect(state().pendingFileOpen?.nonce).toBe(2);
-  });
-
-  it('omits the line field when none is given', () => {
-    state().openFileInEditor('a.ts', 'c1');
-    expect(state().pendingFileOpen).not.toHaveProperty('line');
-  });
-
-  it('opens the editor tile for the chat bound to a split slot', () => {
-    state().openChatInSplit('c2');
-    state().openChatInSplit('c3');
-
-    state().openFileInEditor('a.ts', 'c3');
-
-    expect(state().openTabs).toContain('editor:split-2');
-    expect(state().visibleLayout).toEqual([['editor:split-2']]);
-  });
-});
-
 describe('loadWorkspaceForChat', () => {
   it('defaults to a lone agent view on first visit', () => {
     state().loadWorkspaceForChat('c1');
@@ -174,24 +127,24 @@ describe('loadWorkspaceForChat', () => {
 
   it('stashes the outgoing chat layout and restores it on return', () => {
     state().loadWorkspaceForChat('c1');
-    // Open the editor view for c1 so its layout is non-default.
-    state().toggleView('editor', false);
-    expect(state().visibleLayout.flat()).toContain('editor');
+    // Open the changes view for c1 so its layout is non-default.
+    state().toggleView('diff', false);
+    expect(state().visibleLayout.flat()).toContain('diff');
 
     state().loadWorkspaceForChat('c2');
     // c2 starts fresh...
     expect(state().visibleLayout).toEqual([['agent:primary']]);
 
     state().loadWorkspaceForChat('c1');
-    // ...and c1's stashed editor layout comes back.
-    expect(state().visibleLayout.flat()).toContain('editor');
+    // ...and c1's stashed layout comes back.
+    expect(state().visibleLayout.flat()).toContain('diff');
   });
 });
 
 describe('cleanupChat', () => {
   it('drops the saved layout and clears the live pointer when it is current', () => {
     state().loadWorkspaceForChat('c1');
-    state().toggleView('editor', false);
+    state().toggleView('diff', false);
     state().cleanupChat('c1');
     expect('c1' in state().layoutsByChat).toBe(false);
     expect(state().currentWorkspaceChatId).toBeNull();
@@ -201,10 +154,9 @@ describe('cleanupChat', () => {
 describe('cleanupAllChats', () => {
   it('resets the workspace and wipes all per-chat maps', () => {
     state().loadWorkspaceForChat('c1');
-    state().toggleView('editor', false);
+    state().toggleView('diff', false);
     state().cleanupAllChats();
     expect(state().layoutsByChat).toEqual({});
-    expect(state().editorByChat).toEqual({});
     expect(state().visibleLayout).toEqual([['agent:primary']]);
     expect(state().currentWorkspaceChatId).toBeNull();
   });
@@ -266,13 +218,13 @@ describe('split chat', () => {
         'agent:split-2',
         'diff:split-2',
         'agent:split-3',
-        'editor:split-3',
+        'terminal:split-3',
       ],
       visibleLayout: [
         ['agent:primary', 'agent:split-1'],
-        ['diff:split-2', 'agent:split-3', 'editor:split-3'],
+        ['diff:split-2', 'agent:split-3', 'terminal:split-3'],
       ],
-      focusedTile: 'editor:split-3',
+      focusedTile: 'terminal:split-3',
       activeAgentTile: 'agent:split-3',
     });
 
@@ -283,13 +235,13 @@ describe('split chat', () => {
       'agent:primary',
       'agent:split-1',
       'agent:split-2',
-      'editor:split-2',
+      'terminal:split-2',
     ]);
     expect(state().visibleLayout).toEqual([
       ['agent:primary', 'agent:split-1'],
-      ['agent:split-2', 'editor:split-2'],
+      ['agent:split-2', 'terminal:split-2'],
     ]);
-    expect(state().focusedTile).toBe('editor:split-2');
+    expect(state().focusedTile).toBe('terminal:split-2');
     expect(state().activeAgentTile).toBe('agent:split-2');
   });
 
@@ -297,17 +249,17 @@ describe('split chat', () => {
     state().openChatInSplit('c2');
     state().openChatInSplit('c3');
     useUIStore.setState({
-      openTabs: ['agent:primary', 'agent:split-1', 'agent:split-2', 'editor:split-2'],
-      visibleLayout: [['agent:primary', 'agent:split-1', 'editor:split-2']],
-      focusedTile: 'editor:split-2',
+      openTabs: ['agent:primary', 'agent:split-1', 'agent:split-2', 'terminal:split-2'],
+      visibleLayout: [['agent:primary', 'agent:split-1', 'terminal:split-2']],
+      focusedTile: 'terminal:split-2',
       activeAgentTile: 'agent:split-2',
     });
 
     state().closeSplitChat('c2');
 
     expect(state().splitChatIds).toEqual(['c3']);
-    expect(state().visibleLayout).toEqual([['agent:primary', 'editor:split-1']]);
-    expect(state().focusedTile).toBe('editor:split-1');
+    expect(state().visibleLayout).toEqual([['agent:primary', 'terminal:split-1']]);
+    expect(state().focusedTile).toBe('terminal:split-1');
     expect(state().activeAgentTile).toBe('agent:split-1');
   });
 
@@ -315,9 +267,9 @@ describe('split chat', () => {
     state().openChatInSplit('c2');
     state().openChatInSplit('c3');
     useUIStore.setState({
-      openTabs: ['agent:primary', 'editor:split-2'],
-      visibleLayout: [['editor:split-2']],
-      focusedTile: 'editor:split-2',
+      openTabs: ['agent:primary', 'terminal:split-2'],
+      visibleLayout: [['terminal:split-2']],
+      focusedTile: 'terminal:split-2',
       activeAgentTile: 'agent:split-2',
     });
 
@@ -325,25 +277,25 @@ describe('split chat', () => {
 
     expect(state().openTabs).toEqual([
       'agent:primary',
-      'editor:split-2',
+      'terminal:split-2',
       'agent:split-1',
       'agent:split-2',
     ]);
     expect(state().visibleLayout).toEqual([['agent:primary', 'agent:split-1', 'agent:split-2']]);
-    expect(state().focusedTile).toBe('editor:split-2');
+    expect(state().focusedTile).toBe('terminal:split-2');
     expect(state().activeAgentTile).toBe('agent:split-2');
   });
 
-  it('closes all split chats and clears their pending editor jump', () => {
+  it('closes all split chats and their views', () => {
     state().openChatInSplit('c2');
-    state().openFileInEditor('a.ts', 'c2');
+    state().focusTile('agent:split-1');
+    state().toggleView('diff', false);
     state().closeSplitChat();
 
     expect(state().splitChatIds).toEqual([]);
     expect(state().openTabs.some((tile) => tile.includes(':split-'))).toBe(false);
     expect(state().visibleLayout).toEqual([['agent:primary']]);
     expect(state().activeAgentTile).toBe('agent:primary');
-    expect(state().pendingFileOpen).toBeNull();
   });
 });
 
@@ -354,7 +306,7 @@ describe('persist migration', () => {
     const migrated = migrateUIState(
       {
         [legacyChatKey]: 'c2',
-        openTabs: ['agent:primary', `agent${legacySuffix}`, `editor${legacySuffix}`],
+        openTabs: ['agent:primary', `agent${legacySuffix}`, `terminal${legacySuffix}`],
         visibleLayout: [['agent:primary', `agent${legacySuffix}`]],
       },
       0,
@@ -362,9 +314,38 @@ describe('persist migration', () => {
 
     expect(migrated).toEqual({
       splitChatIds: ['c2'],
-      openTabs: ['agent:primary', 'agent:split-1', 'editor:split-1'],
+      openTabs: ['agent:primary', 'agent:split-1', 'terminal:split-1'],
       visibleLayout: [['agent:primary', 'agent:split-1']],
     });
+  });
+});
+
+describe('layouts saved with the removed code editor', () => {
+  const rehydrate = async (saved: object, version = 1) => {
+    localStorage.setItem('ui-storage', JSON.stringify({ state: saved, version }));
+    await useUIStore.persist.rehydrate();
+  };
+
+  it('drops the editor pane and keeps the views beside it', async () => {
+    await rehydrate({
+      openTabs: ['agent:primary', 'editor', 'terminal', 'editor:split-1'],
+      visibleLayout: [['agent:primary', 'editor'], ['editor:split-1'], ['terminal']],
+      editorByChat: { c1: { open: ['a.ts'], selected: 'a.ts' } },
+    });
+    expect(state().openTabs).toEqual(['agent:primary', 'terminal']);
+    expect(state().visibleLayout).toEqual([['agent:primary'], ['terminal']]);
+  });
+
+  it('shows the chat when the editor was the only pane', async () => {
+    await rehydrate({ openTabs: ['editor'], visibleLayout: [['editor']] });
+    expect(state().openTabs).toEqual(['agent:primary']);
+    expect(state().visibleLayout).toEqual([['agent:primary']]);
+  });
+
+  it('drops it from the oldest saved version too', async () => {
+    await rehydrate({ openTabs: ['agent:primary', 'editor'], visibleLayout: [['editor']] }, 0);
+    expect(state().openTabs).toEqual(['agent:primary']);
+    expect(state().visibleLayout).toEqual([['agent:primary']]);
   });
 });
 
@@ -376,10 +357,10 @@ describe('removeTab', () => {
   });
 
   it('closes a view and lands focus back on an agent pane', () => {
-    state().toggleView('editor', false);
-    expect(state().visibleLayout.flat()).toContain('editor');
-    state().removeTab('editor');
-    expect(state().openTabs).not.toContain('editor');
+    state().toggleView('diff', false);
+    expect(state().visibleLayout.flat()).toContain('diff');
+    state().removeTab('diff');
+    expect(state().openTabs).not.toContain('diff');
     expect(state().visibleLayout).toEqual([['agent:primary']]);
   });
 

@@ -58,6 +58,7 @@ vi.mock('react-hot-toast', () => ({
 vi.mock('./InputControls', () => ({ InputControls: () => null }));
 vi.mock('./ComposerUsage', () => ({ ComposerUsage: () => null }));
 vi.mock('./ComposerAccount', () => ({ ComposerAccount: () => null }));
+vi.mock('./ComposerBranch', () => ({ ComposerBranch: () => null }));
 vi.mock('@/components/ui/FileUploadDialog/FileUploadDialog', () => ({
   FileUploadDialog: () => null,
 }));

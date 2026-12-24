@@ -9,15 +9,16 @@
 }
 
 .trigger {
-  @include type.type-meta;
+  @include type.type-default(500);
   @include anim.transition-colors;
   display: inline-flex;
   min-width: 0;
   align-items: center;
   gap: var(--space-1-5);
   border-radius: var(--radius-md);
-  padding: var(--space-1) var(--space-1-5);
-  color: var(--theme-text-tertiary);
+  min-height: var(--space-7);
+  padding-inline: var(--space-1-5);
+  color: var(--theme-text-secondary);
 
   @include responsive.hover {
     background-color: var(--theme-surface-hover);
@@ -31,8 +32,8 @@
 }
 
 .trigger-icon {
-  height: var(--space-3);
-  width: var(--space-3);
+  height: var(--space-3-5);
+  width: var(--space-3-5);
   flex-shrink: 0;
   color: var(--theme-text-quaternary);
 }

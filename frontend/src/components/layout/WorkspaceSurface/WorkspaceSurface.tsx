@@ -11,11 +11,10 @@ import type { Chat } from '@/types/chat.types';
 import type { TileId, ViewType } from '@/types/ui.types';
 import styles from './WorkspaceSurface.module.scss';
 
-const EditorPane = lazyNamed(
-  () => import('@/components/editor/editor-core/EditorPane'),
-  'EditorPane',
+const ChangesView = lazyNamed(
+  () => import('@/components/sandbox/changes/ChangesView'),
+  'ChangesView',
 );
-const DiffView = lazyNamed(() => import('@/components/sandbox/git/DiffView/DiffView'), 'DiffView');
 const TerminalContainer = lazyNamed(
   () => import('@/components/sandbox/terminal/Container/Container'),
   'Container',
@@ -58,16 +57,10 @@ function renderPane(
   if (view === 'agent') return agent;
   if (!chatId) return null;
   switch (view) {
-    case 'editor':
-      return (
-        <Suspense fallback={viewLoadingFallback}>
-          <EditorPane chatId={chatId} />
-        </Suspense>
-      );
     case 'diff':
       return (
         <Suspense fallback={viewLoadingFallback}>
-          <DiffView chatId={chatId} isVisible={isVisible} />
+          <ChangesView chatId={chatId} isVisible={isVisible} />
         </Suspense>
       );
     case 'browser':
@@ -96,7 +89,7 @@ function renderPane(
 interface WorkspaceTileProps {
   tileId: TileId;
   isVisible: boolean;
-  // Chat whose sandbox backs the terminal, editor and diff views of this tile.
+  // Chat whose sandbox backs the terminal and changes views of this tile.
   chatId: string | undefined;
   chat: Chat | undefined;
   agent: ReactNode;
@@ -116,7 +109,7 @@ export function WorkspaceTile({ tileId, isVisible, chatId, chat, agent }: Worksp
           <TerminalContainer
             sandboxId={chat?.sandbox_id}
             storageScope={chatId}
-            // Spawn shell in worktree so terminal matches agent/editor/diff cwd.
+            // Spawn shell in worktree so terminal matches the agent's cwd.
             worktreeCwd={chat?.worktree_cwd ?? undefined}
             // Background tiles are mounted but zero-size — only fit when visible.
             isVisible={isTerminal && isVisible}

@@ -3,9 +3,8 @@ import { useMatch } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArchiveRestore, ChevronDown, Zap } from 'lucide-react';
 import clsx from 'clsx';
-import { AsciiSpinner } from '@/components/ui/AsciiSpinner/AsciiSpinner';
+import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
 import { ChatStatusDot } from '@/components/ui/ChatStatusDot/ChatStatusDot';
-import { ProviderIcon } from '@/components/ui/icons/ProviderIcon';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { useUIStore } from '@/store/uiStore';
 import { useStreamStore } from '@/store/streamStore';
@@ -16,7 +15,6 @@ import {
   useChatQuery,
   useUpdateChatMutation,
 } from '@/hooks/queries/useChatQueries';
-import { useChatAgentKind } from '@/hooks/useChatAgentKind';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { chatStatusTone, CHAT_STATUS_LABEL } from '@/utils/message';
 import { stripMarkdownTitle } from '@/utils/format';
@@ -116,7 +114,6 @@ export function ChatTitle() {
   const completedChatIds = useStreamStore((s) => s.completedChatIds);
   const blockedChatIdSet = useBlockedChatIds();
   const streamingChatIdSet = useWorkingChatIds();
-  const agentKind = useChatAgentKind(chatId ?? '', chat?.session_agent_kind, chat?.provider);
   const isMobile = useIsMobile();
   // The chat being edited, so switching threads drops a half-typed title.
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -130,14 +127,12 @@ export function ChatTitle() {
   const title = chat?.title ? stripMarkdownTitle(chat.title) : '…';
   const icon =
     status === 'running' ? (
-      <AsciiSpinner className={styles.spinner} />
+      <Spinner size="xs" className={styles.spinner} />
     ) : status ? (
       <ChatStatusDot tone={status} className={styles['status-dot']} />
     ) : chat?.automation_id ? (
-      <Zap aria-hidden className={clsx(styles['provider-icon'], styles['automation-icon'])} />
-    ) : (
-      agentKind && <ProviderIcon provider={agentKind} className={styles['provider-icon']} />
-    );
+      <Zap aria-hidden className={styles['automation-icon']} />
+    ) : null;
   const label = `${title}${status ? ` · ${CHAT_STATUS_LABEL[status]}` : ''}`;
 
   if (!isMobile) {

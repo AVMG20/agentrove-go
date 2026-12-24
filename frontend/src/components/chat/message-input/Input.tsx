@@ -12,7 +12,9 @@ import { InputSuggestionsPanel } from './InputSuggestionsPanel';
 import { ComposerUsage } from './ComposerUsage';
 import { ComposerAccount } from './ComposerAccount';
 import { InputProvider } from './InputProvider';
+import { ComposerBranch } from './ComposerBranch';
 import { useInputContext } from '@/hooks/useInputContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import type { ContextUsageInfo } from '@/utils/contextUsage';
 import type { AgentKind } from '@/types/chat.types';
 import styles from './Input.module.scss';
@@ -39,9 +41,10 @@ export interface InputProps {
   dropdownPosition?: 'top' | 'bottom';
   showAttachedFilesPreview?: boolean;
   contextUsage?: ContextUsageInfo;
-  showTip?: boolean;
-  // Landing hosts branch selection in its own composer control, so its footer hides it.
+  // The home page picks the branch above the composer.
   showBranch?: boolean;
+  // Off where the page shows the plan usage itself.
+  showUsage?: boolean;
   compact?: boolean;
   chatId?: string;
   showLoadingSpinner?: boolean;
@@ -58,6 +61,7 @@ export const Input = memo(function Input(props: InputProps) {
 
 function InputLayout() {
   const { state, actions, meta } = useInputContext();
+  const isMobile = useIsMobile();
 
   // Stop has its own button, so send only ever sends (or queues while streaming).
   const sendStatus: SendButtonStatus = state.isStreaming
@@ -70,17 +74,24 @@ function InputLayout() {
         ? 'ready'
         : 'idle';
 
+  const contextRing = state.contextUsage && <ComposerUsage contextUsage={state.contextUsage} />;
+
   return (
     <ComposerField
       ref={meta.formRef}
       onSubmit={actions.handleSubmit}
       isDragging={state.isDragging}
       dragHandlers={meta.dragHandlers}
-      corner={state.contextUsage && <ComposerUsage contextUsage={state.contextUsage} />}
+      // Phones: every control is a chip in the swipeable row under the field, and
+      // the context ring sits in the field's corner. Desktop has room for what
+      // shapes the message in the field, and where it runs under it.
+      corner={isMobile && contextRing}
       footer={
-        <div className={styles['footer-row']}>
+        <div className={styles.footer}>
           <ComposerAccount />
-          <InputControls />
+          {isMobile && <InputControls />}
+          <ComposerBranch />
+          {!isMobile && contextRing}
         </div>
       }
       attachments={
@@ -124,14 +135,17 @@ function InputLayout() {
         </>
       }
       leadingActions={
-        <AttachButton
-          disabled={state.isDisabled}
-          onFiles={actions.handleAddFiles}
-          onAttach={() => {
-            actions.resetDragState();
-            actions.setShowFileUpload(true);
-          }}
-        />
+        <>
+          <AttachButton
+            disabled={state.isDisabled}
+            onFiles={actions.handleAddFiles}
+            onAttach={() => {
+              actions.resetDragState();
+              actions.setShowFileUpload(true);
+            }}
+          />
+          {!isMobile && <InputControls />}
+        </>
       }
       actions={
         <>
@@ -156,14 +170,6 @@ function InputLayout() {
           />
         </>
       }
-    >
-      {state.showTip && !state.hasAttachments && (
-        <div className={styles.tip}>
-          <span className={styles['tip-label']}>Tip:</span> Drag and drop or paste images, pdfs and
-          xlsx files into the input area, type `/` for slash commands, or `@` to mention files and
-          agents
-        </div>
-      )}
-    </ComposerField>
+    />
   );
 }

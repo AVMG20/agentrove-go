@@ -20,8 +20,8 @@ export interface InputState {
   showFileUpload: boolean;
   showDrawingModal: boolean;
   showLoadingSpinner: boolean;
-  showTip: boolean;
   showBranch: boolean;
+  showUsage: boolean;
   isDragging: boolean;
   compact: boolean;
   placeholder: string;

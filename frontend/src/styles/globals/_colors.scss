@@ -89,8 +89,7 @@ $theme-tokens: (
     --surface-active,
     --surface-dark-active,
   ),
-  // Desktop app chrome (sidebar + title bar) that frames the main panel: a
-  // step off the canvas so the page reads as one raised sheet inside it.
+  // The sidebar's plane, one step below the page beside it.
   'surface-chrome': (
       --surface-chrome,
       --surface-dark-chrome,
@@ -127,8 +126,9 @@ $theme-tokens: (
     --token-highlight,
     --token-dark-highlight,
   ),
-  // Accent: Claude's clay. Used sparingly — the Claude mark, the active thread,
-  // focus rings, the send button and live (streaming/thinking) indicators.
+  // Accent: Bitbox's signal blue. Means "live" or "act here": running work, unread
+  // threads, links, focus rings and the send button. Never decoration, so it stays
+  // apart from amber (waiting for you), red (failed) and green (done, added).
   'accent': (
       --accent,
       --accent-dark,
@@ -200,52 +200,52 @@ $theme-tokens: (
     color-scheme: light;
 
     // Raw channel sets — light + dark both always defined.
-    // Neutral zinc ramp (shadcn-style): white canvas, faintly raised chrome.
+    // Surfaces are planes, told apart by lightness rather than outlines: chrome
+    // (sidebar) → canvas (the page) → secondary (composer, menus, cards) → tertiary
+    // (wells, chips). Text steps all clear 4.5:1 on the canvas.
     --surface: 255 255 255;
-    --surface-secondary: 250 250 250;
-    --surface-tertiary: 244 244 245;
-    --surface-hover: 240 240 242;
-    --surface-active: 228 228 231;
-    --surface-chrome: 245 245 246;
-    --border: 228 228 231;
-    --border-secondary: 212 212 216;
-    --border-hover: 161 161 170;
-    --text-primary: 9 9 11;
-    --text-secondary: 63 63 70;
-    --text-tertiary: 113 113 122;
-    --text-quaternary: 140 140 149;
-    --token-highlight: 180 83 9;
-    // Clay darkened for white surfaces (#c15f3c, 4.2:1 on white).
-    --accent: 193 95 60;
-    --accent-hover: 172 82 49;
+    --surface-secondary: 246 247 249;
+    --surface-tertiary: 238 240 243;
+    --surface-hover: 235 237 241;
+    --surface-active: 223 226 232;
+    --surface-chrome: 242 243 246;
+    --border: 225 228 233;
+    --border-secondary: 203 207 215;
+    --border-hover: 154 160 172;
+    --text-primary: 24 26 31;
+    --text-secondary: 62 66 76;
+    --text-tertiary: 92 97 109;
+    --text-quaternary: 107 112 125;
+    --token-highlight: 24 95 190;
+    --accent: 27 101 201;
+    --accent-hover: 20 84 172;
     --accent-contrast: 255 255 255;
-    --success: 22 163 74;
-    --warning: 217 119 6;
-    --error: 220 38 38;
-    --info: 37 99 235;
+    --success: 26 145 72;
+    --warning: 190 112 8;
+    --error: 207 43 43;
+    --info: 27 101 201;
 
-    --surface-dark: 10 10 11;
-    --surface-dark-secondary: 18 18 20;
-    --surface-dark-tertiary: 26 26 29;
-    --surface-dark-hover: 34 34 38;
-    --surface-dark-active: 44 44 49;
-    --surface-dark-chrome: 17 17 19;
-    --border-dark: 39 39 42;
-    --border-dark-secondary: 52 52 57;
-    --border-dark-hover: 82 82 91;
-    --text-dark-primary: 250 250 250;
-    --text-dark-secondary: 212 212 216;
-    --text-dark-tertiary: 161 161 170;
-    --text-dark-quaternary: 126 126 135;
-    --token-dark-highlight: 255 184 99;
-    // Claude clay #d97757 (6.3:1 on the dark surface).
-    --accent-dark: 217 119 87;
-    --accent-dark-hover: 228 140 111;
-    --accent-dark-contrast: 255 255 255;
-    --success-dark: 74 222 128;
-    --warning-dark: 251 191 36;
-    --error-dark: 248 113 113;
-    --info-dark: 96 165 250;
+    --surface-dark: 27 28 32;
+    --surface-dark-secondary: 36 38 43;
+    --surface-dark-tertiary: 44 46 52;
+    --surface-dark-hover: 47 49 56;
+    --surface-dark-active: 59 62 71;
+    --surface-dark-chrome: 20 21 24;
+    --border-dark: 50 53 60;
+    --border-dark-secondary: 68 71 81;
+    --border-dark-hover: 98 102 115;
+    --text-dark-primary: 238 239 242;
+    --text-dark-secondary: 201 204 211;
+    --text-dark-tertiary: 160 164 175;
+    --text-dark-quaternary: 137 141 153;
+    --token-dark-highlight: 134 187 255;
+    --accent-dark: 113 174 255;
+    --accent-dark-hover: 146 193 255;
+    --accent-dark-contrast: 12 24 41;
+    --success-dark: 87 202 131;
+    --warning-dark: 245 185 66;
+    --error-dark: 247 118 118;
+    --info-dark: 113 174 255;
 
     @each $name, $scale in $status-colors {
       @each $step, $hex in $scale {
@@ -267,6 +267,23 @@ $theme-tokens: (
       --theme-#{$name}-text: var(--color-#{$name}-800);
     }
     --theme-warning-text: var(--color-warning-900);
+
+    // Claude's own clay, for its mark only.
+    --brand-claude: #c15f3c;
+
+    // Diff lines: a wash for the line, a stronger one for the changed words.
+    --diff-add-bg: #{theme-color('success', 0.11)};
+    --diff-add-strong: #{theme-color('success', 0.28)};
+    --diff-del-bg: #{theme-color('error', 0.09)};
+    --diff-del-strong: #{theme-color('error', 0.24)};
+
+    // Code (highlight.js scopes, see app.scss).
+    --syntax-keyword: #8a3ab9;
+    --syntax-string: #1d7a45;
+    --syntax-number: #a8530a;
+    --syntax-title: #1b61be;
+    --syntax-type: #0f7580;
+    --syntax-meta: #7a6212;
   }
 
   :root[data-theme='dark'] {
@@ -280,5 +297,19 @@ $theme-tokens: (
     @each $name, $scale in $status-colors {
       --theme-#{$name}-text: var(--color-#{$name}-200);
     }
+
+    --brand-claude: #d97757;
+
+    --diff-add-bg: #{theme-color('success', 0.13)};
+    --diff-add-strong: #{theme-color('success', 0.34)};
+    --diff-del-bg: #{theme-color('error', 0.13)};
+    --diff-del-strong: #{theme-color('error', 0.36)};
+
+    --syntax-keyword: #cda5f3;
+    --syntax-string: #9fd49a;
+    --syntax-number: #f0b27a;
+    --syntax-title: #8fc0ff;
+    --syntax-type: #7fd3d0;
+    --syntax-meta: #dcc98a;
   }
 }

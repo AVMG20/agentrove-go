@@ -9,7 +9,6 @@ import type { DropdownItemType } from '@/components/ui/primitives/Dropdown/Dropd
 import { useModelStore } from '@/store/modelStore';
 import { ModelSelector } from './ModelSelector';
 
-vi.mock('@/hooks/useIsSplitMode', () => ({ useIsSplitMode: () => false }));
 const modelsQuery = vi.fn();
 vi.mock('@/hooks/queries/useModelQueries', () => ({
   useModelsQuery: (_options: unknown, kind: string) => {

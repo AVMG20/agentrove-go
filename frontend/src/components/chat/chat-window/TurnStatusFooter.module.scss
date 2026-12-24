@@ -2,42 +2,53 @@
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/responsive' as responsive;
 
-// Padding mirrors the assistant message row so it lines up under the reply.
+// Lines up under the reply it belongs to.
 .footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-4) var(--space-2);
+  gap: var(--space-3);
+  margin: var(--space-2) var(--space-4) var(--space-4);
+  border-radius: var(--radius-lg);
+  background-color: var(--theme-surface-secondary);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
 
   @include responsive.media('sm-up') {
-    padding-left: var(--space-6);
-    padding-right: var(--space-6);
+    margin-inline: var(--space-6);
+  }
+
+  &--failed {
+    border-left: 3px solid var(--theme-error);
+    background-color: colors.theme-color('error', 0.1);
   }
 }
 
 .label {
-  @include type.type-default(500);
+  @include type.type-body;
   display: flex;
   min-width: 0;
-  flex: 1 1 16rem;
+  flex: 1 1 18rem;
   align-items: flex-start;
-  gap: var(--space-1-5);
-  color: var(--theme-error-text);
+  gap: var(--space-2);
+  color: var(--theme-text-primary);
 }
 
 .text {
-  @include type.type-lineclamp(3);
+  @include type.type-lineclamp(4);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .icon {
-  margin-top: 0.15em;
-  height: var(--space-3-5);
-  width: var(--space-3-5);
+  margin-top: var(--space-0-5);
+  height: var(--space-4);
+  width: var(--space-4);
   flex-shrink: 0;
-  color: colors.theme-color('error');
+  color: var(--theme-text-tertiary);
+
+  .footer--failed & {
+    color: var(--theme-error);
+  }
 }
 
 .actions {

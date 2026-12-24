@@ -1,0 +1,86 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/responsive' as responsive;
+@use '@/styles/globals/controls' as controls;
+
+.viewer {
+  display: flex;
+  max-width: 68rem;
+  height: calc(100dvh - var(--space-20));
+  flex-direction: column;
+
+  @include responsive.media('mobile') {
+    height: calc(100dvh - var(--space-8) - var(--safe-area-top));
+  }
+}
+
+.header {
+  display: flex;
+  min-height: var(--space-12);
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--theme-border);
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+
+.file-icon {
+  height: var(--space-4);
+  width: var(--space-4);
+}
+
+.path {
+  @include type.type-body;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.name {
+  @include type.type-overflow;
+  flex-shrink: 0;
+  max-width: 100%;
+  font-weight: 500;
+  color: var(--theme-text-primary);
+}
+
+.directory {
+  @include type.type-default;
+  @include type.type-overflow;
+  min-width: 0;
+  color: var(--theme-text-tertiary);
+}
+
+.action {
+  height: var(--space-8);
+  width: var(--space-8);
+  @include controls.touch-icon-button;
+
+  svg {
+    height: var(--space-4);
+    width: var(--space-4);
+  }
+}
+
+.note {
+  @include type.type-meta;
+  flex-shrink: 0;
+  background-color: var(--theme-surface-tertiary);
+  padding: var(--space-1-5) var(--space-4);
+  color: var(--theme-text-secondary);
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background-color: var(--theme-surface);
+}
+
+.spinner {
+  margin: auto;
+}

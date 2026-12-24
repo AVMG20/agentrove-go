@@ -6,7 +6,6 @@ import {
   DEFAULT_CHAT_SETTINGS_KEY,
   DEFAULT_PERSONA,
 } from '@/store/chatSettingsStore';
-import { useIsSplitMode } from '@/hooks/useIsSplitMode';
 import { useChatContext } from '@/hooks/useChatContext';
 import type { Persona } from '@/types/user.types';
 
@@ -15,7 +14,7 @@ interface PersonaOption {
   label: string;
 }
 
-const DEFAULT_OPTION: PersonaOption = { value: DEFAULT_PERSONA, label: 'Default' };
+const DEFAULT_OPTION: PersonaOption = { value: DEFAULT_PERSONA, label: 'No persona' };
 
 interface PersonaDropdownControlProps {
   dropdownPosition?: DropdownPosition;
@@ -39,8 +38,6 @@ const PersonaDropdown = memo(function PersonaDropdown({
   disabled = false,
   variant = 'default',
 }: PersonaDropdownProps) {
-  const isSplitMode = useIsSplitMode();
-
   const items = useMemo(
     () => [DEFAULT_OPTION, ...personas.map((p) => ({ value: p.name, label: p.name }))],
     [personas],
@@ -61,8 +58,6 @@ const PersonaDropdown = memo(function PersonaDropdown({
       width="10rem"
       dropdownPosition={dropdownPosition}
       disabled={disabled}
-      compactOnMobile
-      forceCompact={isSplitMode}
       triggerVariant={variant}
       dropdownAlign={dropdownAlign}
     />

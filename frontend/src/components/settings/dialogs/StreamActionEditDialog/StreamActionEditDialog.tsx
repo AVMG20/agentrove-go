@@ -145,7 +145,6 @@ export function StreamActionEditDialog({
               selectedModelId={action.model_id}
               onModelChange={(modelId) => onActionChange('model_id', modelId)}
               dropdownPosition="bottom"
-              compact={false}
             />
           </div>
 

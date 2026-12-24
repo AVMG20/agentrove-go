@@ -20,7 +20,7 @@ const SCOPE_LABELS: Record<CustomSkill['scope'], string> = {
 
 export function SkillListItem({ skill, onEdit, onDelete, showScope }: SkillListItemProps) {
   return (
-    <div className={styles['skill-list-item']}>
+    <div>
       <div className={styles.header}>
         <div className={styles['title-group']}>
           <h3 className={styles.title}>{skill.name}</h3>

@@ -1,4 +1,3 @@
-@use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/animations' as anim;
 @use '@/styles/globals/responsive' as responsive;
@@ -13,19 +12,17 @@
 }
 
 .elicitation {
-  overflow: hidden;
+  // Amber edge, as on a permission prompt: the agent is waiting on you.
+  border-left: 3px solid var(--theme-warning);
   border-radius: var(--radius-lg);
-  border: 1px solid colors.theme-color('border', 0.5);
-  background-color: var(--theme-surface-tertiary);
+  background-color: var(--theme-surface-secondary);
 }
 
 .header {
   display: flex;
-  height: var(--space-9);
   align-items: center;
   gap: var(--space-2);
-  border-bottom: 1px solid colors.theme-color('border', 0.5);
-  padding-inline: var(--space-3);
+  padding: var(--space-3) var(--space-4) 0;
 }
 
 .header-icon {
@@ -37,11 +34,11 @@
 .header-glyph {
   height: var(--space-3-5);
   width: var(--space-3-5);
-  color: var(--theme-text-tertiary);
+  color: var(--theme-warning);
 }
 
 .header-title {
-  @include type.type-default(500);
+  @include type.type-body(600);
   color: var(--theme-text-primary);
 }
 
@@ -69,14 +66,13 @@
 }
 
 .body {
-  // TODO(refactor): no spacing token for viewport-relative max-height
   max-height: 50vh;
   overflow-y: auto;
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
 .message {
-  @include type.type(0.8125rem, 1.625);
+  @include type.type-body;
   margin-bottom: var(--space-3);
   color: var(--theme-text-primary);
 }
@@ -165,8 +161,7 @@
 }
 
 .footer {
-  border-top: 1px solid colors.theme-color('border', 0.5);
-  padding: var(--space-2);
+  padding: 0 var(--space-4) var(--space-4);
 }
 
 .error {

@@ -63,7 +63,6 @@ export function AppSidebar() {
         </button>
         <ToggleButton
           isOpen
-          position="left"
           onClick={() => useUIStore.getState().setSidebarOpen(false)}
           ariaLabel="Close sidebar"
         />

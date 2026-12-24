@@ -23,7 +23,7 @@ import styles from './ViewSwitcher.module.scss';
 
 type SwitchableView = Exclude<ViewType, 'agent'>;
 
-const SWITCHABLE_VIEWS: SwitchableView[] = ['diff', 'editor', 'terminal', 'browser'];
+const SWITCHABLE_VIEWS: SwitchableView[] = ['diff', 'terminal', 'browser'];
 
 // Same shortcut bindings as the command palette so tooltips can't drift.
 const VIEW_SHORTCUTS = new Map<ViewType, string>(
@@ -66,8 +66,6 @@ export function ViewSwitcher() {
 
   return (
     <div className={styles['view-switcher']}>
-      {/* The workspace views read as one segmented control; the session panel
-          is a separate toggle beside it. */}
       <div className={styles.segment} role="group" aria-label="Workspace views">
         {views.map((view) => {
           const Icon = VIEW_ICONS[view];
@@ -95,6 +93,7 @@ export function ViewSwitcher() {
               aria-pressed={isActive}
             >
               <Icon className={styles.icon} />
+              <span className={styles.label}>{VIEW_LABELS[view]}</span>
             </Button>
           );
           return showTooltips ? (
@@ -115,7 +114,7 @@ export function ViewSwitcher() {
           <Button
             variant="unstyled"
             onClick={() => useUIStore.getState().toggleSessionPanel()}
-            className={clsx(styles['view-button'], styles['view-button--standalone'])}
+            className={styles['view-button']}
             aria-label="Toggle session panel"
             aria-pressed={sessionPanelShown}
           >
@@ -154,6 +153,7 @@ function ArtifactButton({ chatId, showTooltip }: { chatId: string; showTooltip: 
       aria-pressed={isActive}
     >
       <ArtifactIcon className={styles.icon} />
+      <span className={styles.label}>{VIEW_LABELS.artifact}</span>
     </Button>
   );
   return showTooltip ? (

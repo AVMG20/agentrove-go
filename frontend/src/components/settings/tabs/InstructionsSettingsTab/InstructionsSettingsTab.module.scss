@@ -21,7 +21,7 @@
 .label {
   @include type.type-default;
   display: block;
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   color: var(--theme-text-secondary);
 }
 

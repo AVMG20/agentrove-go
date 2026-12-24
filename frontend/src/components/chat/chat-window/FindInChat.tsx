@@ -16,11 +16,11 @@ const HIGHLIGHT_CURRENT = 'find-in-chat-current';
 // (ThinkingBlock) listen on their root and expand so the match is actually visible
 export const FIND_REVEAL_EVENT = 'find-in-chat:reveal';
 
-function isEmbeddedEditor(target: EventTarget | null): boolean {
+function isTerminal(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   // [data-terminal-search] is the terminal's own find bar — a ⌘F retype there
   // must re-select that bar's input, not open this one
-  return !!target.closest('.monaco-editor, .xterm, [data-terminal-search]');
+  return !!target.closest('.xterm, [data-terminal-search]');
 }
 
 interface FindInChatProps {
@@ -88,10 +88,10 @@ export const FindInChat = memo(function FindInChat({ messages, scrollerRef }: Fi
   );
 
   useMountEffect(() => {
-    // Plain ⌘F only — shifted chords stay free for global shortcuts; Monaco/xterm keep their own find
+    // Plain ⌘F only — shifted chords stay free for global shortcuts; the terminal keeps its own find
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.code !== 'KeyF') return;
-      if (isEmbeddedEditor(e.target)) return;
+      if (isTerminal(e.target)) return;
       if (useUIStore.getState().commandMenuOpen) return;
       e.preventDefault();
       setOpen(true);

@@ -38,9 +38,9 @@
 
 .error-box {
   margin-bottom: var(--space-5);
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--theme-border);
-  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background-color: var(--theme-surface-secondary);
+  padding: var(--space-3) var(--space-4);
 }
 
 .error-box-text {

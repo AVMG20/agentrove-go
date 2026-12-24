@@ -32,14 +32,7 @@ export interface ModelSelectionState {
 
 // subagent: one subagent's prompt and activity, opened from the session panel.
 // artifact: a published artifact next to the chat (the /artifacts page, inline).
-export type ViewType =
-  | 'agent'
-  | 'diff'
-  | 'editor'
-  | 'terminal'
-  | 'browser'
-  | 'subagent'
-  | 'artifact';
+export type ViewType = 'agent' | 'diff' | 'terminal' | 'browser' | 'subagent' | 'artifact';
 
 export const MAX_CHAT_PANES = 4;
 export type SplitSlot = 1 | 2 | 3;
@@ -61,13 +54,8 @@ export interface WorkspaceLayout {
   visibleLayout: TileId[][];
 }
 
-export interface EditorPaneState {
-  open: string[];
-  selected: string | null;
-}
-
 export interface SplitViewState {
-  // Always includes at least 'agent:primary'. Hidden open tiles stay mounted (editor/terminal state).
+  // Always includes at least 'agent:primary'. Hidden open tiles stay mounted (terminal state).
   openTabs: TileId[];
   // Rows of tiles (stack vertically; tiles in a row sit side by side). Always ≥1 tile.
   visibleLayout: TileId[][];
@@ -79,9 +67,6 @@ export interface SplitViewState {
   focusedTile: TileId | null;
   // Per-chat saved tabs; excludes split-chat tiles (rebuild effects restore those).
   layoutsByChat: Record<string, WorkspaceLayout>;
-  // Per-chat editor tabs; EditorPane loses selection on unmount, so this is persisted.
-  // Keyed by chat id (or landing-editor sentinel when no chat).
-  editorByChat: Record<string, EditorPaneState>;
   // Which chat owns live openTabs/visibleLayout (save-on-switch).
   currentWorkspaceChatId: string | null;
 }
@@ -103,7 +88,7 @@ export interface SplitViewActions {
   activateTab: (tileId: TileId) => void;
   // Sets focusedTile + activeAgentTile so tab and pane clicks stay consistent.
   focusTile: (tileId: TileId) => void;
-  // Drop deleted chat's workspace/editor/terminal state so localStorage doesn't grow forever.
+  // Drop deleted chat's workspace/terminal state so localStorage doesn't grow forever.
   cleanupChat: (chatId: string) => void;
   cleanupAllChats: () => void;
 }

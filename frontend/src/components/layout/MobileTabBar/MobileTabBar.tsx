@@ -8,7 +8,6 @@ import styles from './MobileTabBar.module.scss';
 const TABS: { view: ViewType; label: string; icon: LucideIcon }[] = [
   { view: 'agent', label: 'Chat', icon: MessageSquare },
   { view: 'diff', label: 'Changes', icon: VIEW_ICONS.diff },
-  { view: 'editor', label: 'Files', icon: VIEW_ICONS.editor },
   { view: 'terminal', label: 'Terminal', icon: VIEW_ICONS.terminal },
   { view: 'browser', label: 'Browser', icon: VIEW_ICONS.browser },
 ];

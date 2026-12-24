@@ -13,7 +13,7 @@
 // --- trigger: "[icon] Personal ▬▬ 2% 2h 9m · 43% 3d 23h" ---
 
 .trigger {
-  @include type.type-meta;
+  @include type.type-default;
   @include type.type-noselect;
   @include controls.focus-ring;
   @include anim.transition-colors;
@@ -23,12 +23,13 @@
   align-items: center;
   gap: var(--space-1-5);
   border-radius: var(--radius-md);
-  padding: var(--space-1) var(--space-1-5);
-  color: var(--theme-text-tertiary);
+  height: var(--space-7);
+  padding-inline: var(--space-1-5);
+  color: var(--theme-text-secondary);
 
   @include responsive.hover {
     background-color: var(--theme-surface-hover);
-    color: var(--theme-text-secondary);
+    color: var(--theme-text-primary);
   }
 
   &:disabled {
@@ -92,7 +93,7 @@
 .trigger-usage {
   @include type.type-overflow;
   min-width: 0;
-  color: var(--theme-text-quaternary);
+  color: var(--theme-text-tertiary);
   font-variant-numeric: tabular-nums;
 
   // Phones get the compact form below; the full numbers are a tap away.
@@ -233,7 +234,6 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--theme-border);
   border-radius: var(--radius-lg);
   background-color: var(--theme-surface-tertiary);
 }
@@ -348,8 +348,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background-color: var(--theme-surface-tertiary);
   padding: var(--space-3);
 
@@ -407,8 +406,8 @@
 }
 
 .empty {
-  border: 1px dashed var(--theme-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
+  background-color: var(--theme-surface-tertiary);
   padding: var(--space-3);
 }
 
@@ -447,24 +446,20 @@
   min-width: 0;
   flex-direction: column;
   gap: var(--space-2);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background-color: var(--theme-surface-tertiary);
   padding: var(--space-2-5) var(--space-3);
   text-align: left;
 
   @include responsive.hover {
-    border-color: var(--theme-border-secondary);
     background-color: var(--theme-surface-hover);
   }
 
   &--selected {
-    border-color: colors.theme-color('accent', 0.45);
-    background-color: colors.theme-color('accent', 0.08);
+    background-color: colors.theme-color('accent', 0.14);
 
     @include responsive.hover {
-      border-color: colors.theme-color('accent', 0.6);
-      background-color: colors.theme-color('accent', 0.12);
+      background-color: colors.theme-color('accent', 0.2);
     }
   }
 }
@@ -495,12 +490,8 @@
   border-radius: var(--radius-md);
   background-color: var(--theme-surface-active);
   padding: 0 var(--space-1-5);
-  color: var(--theme-text-quaternary);
-  font-size: 0.625rem;
+  color: var(--theme-text-primary);
   font-weight: 500;
-  letter-spacing: 0.04em;
-  line-height: 1.125rem;
-  text-transform: uppercase;
 }
 
 .row-check {

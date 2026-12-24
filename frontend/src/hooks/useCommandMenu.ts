@@ -11,9 +11,9 @@ import {
 } from '@/components/ui/command-menu/commandRegistry';
 import { isMobileViewport } from '@/hooks/useIsMobile';
 
-function isEmbeddedEditor(target: EventTarget | null): boolean {
+function isTerminal(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return !!target.closest('.monaco-editor, .xterm');
+  return !!target.closest('.xterm');
 }
 
 export function useCommandMenu() {
@@ -24,16 +24,16 @@ export function useCommandMenu() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
 
-      // Ctrl/⌘+K (no Shift) toggles the menu. Skip Monaco/xterm — they bind it themselves.
+      // Ctrl/⌘+K (no Shift) toggles the menu. Skip the terminal — it binds it itself.
       if (e.code === COMMAND_MENU_SHORTCUT_CODE && !e.shiftKey && !e.altKey) {
-        if (isEmbeddedEditor(e.target)) return;
+        if (isTerminal(e.target)) return;
         e.preventDefault();
         const { commandMenuOpen, setCommandMenuOpen } = useUIStore.getState();
         setCommandMenuOpen(!commandMenuOpen);
         return;
       }
 
-      if (!e.shiftKey || isEmbeddedEditor(e.target)) return;
+      if (!e.shiftKey || isTerminal(e.target)) return;
       if (useUIStore.getState().commandMenuOpen) return;
 
       const cmd = SHORTCUT_MAP.get(e.code);

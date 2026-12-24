@@ -19,9 +19,8 @@
   max-width: 40rem;
   border: 1px solid var(--theme-border);
   border-radius: var(--radius-2xl);
-  background-color: colors.theme-color('surface', 0.95);
+  background-color: var(--theme-surface-secondary);
   box-shadow: var(--shadow-strong);
-  backdrop-filter: blur(24px);
   @include anim.fade-in;
 
   // Phones: just under the status bar with a small gutter, so the list gets the

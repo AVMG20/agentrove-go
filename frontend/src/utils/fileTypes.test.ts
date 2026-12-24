@@ -4,27 +4,11 @@ import {
   isUploadedPdfFile,
   isUploadedXlsxFile,
   isSupportedUploadedFile,
-  isMarkdownFile,
-  isCsvFile,
-  isXlsxFile,
-  isImageFile,
-  isHtmlFile,
-  isPowerPointFile,
-  isPdfFile,
-  isPreviewableFile,
   isImageUrl,
   detectFileType,
 } from './fileTypes';
-import type { FileStructure } from '@/types/file-system.types';
-
 // checkMimeType only reads name/type, so a bare object stands in for a File.
 const file = (name: string, type: string): File => ({ name, type }) as unknown as File;
-
-const node = (path: string, type: FileStructure['type'] = 'file'): FileStructure => ({
-  path,
-  type,
-  content: '',
-});
 
 describe('isUploadedImageFile', () => {
   it('accepts the backend-allowed image mime types', () => {
@@ -79,40 +63,6 @@ describe('isSupportedUploadedFile', () => {
 
   it('is false for an unsupported type', () => {
     expect(isSupportedUploadedFile(file('a.txt', 'text/plain'))).toBe(false);
-  });
-});
-
-describe('FileStructure type predicates', () => {
-  it('detects markdown by .md and .markdown', () => {
-    expect(isMarkdownFile(node('docs/readme.md'))).toBe(true);
-    expect(isMarkdownFile(node('docs/notes.markdown'))).toBe(true);
-  });
-
-  it('matches extensions case-insensitively', () => {
-    expect(isImageFile(node('pics/A.PNG'))).toBe(true);
-  });
-
-  it('detects csv, xlsx, html, powerpoint and pdf', () => {
-    expect(isCsvFile(node('data.csv'))).toBe(true);
-    expect(isXlsxFile(node('sheet.xls'))).toBe(true);
-    expect(isHtmlFile(node('page.htm'))).toBe(true);
-    expect(isPowerPointFile(node('deck.pptx'))).toBe(true);
-    expect(isPdfFile(node('doc.pdf'))).toBe(true);
-  });
-
-  it('returns false for null, folders, and unknown extensions', () => {
-    expect(isMarkdownFile(null)).toBe(false);
-    expect(isImageFile(node('assets', 'folder'))).toBe(false);
-    expect(isPdfFile(node('script.ts'))).toBe(false);
-  });
-});
-
-describe('isPreviewableFile', () => {
-  it('is true for any previewable kind and false otherwise', () => {
-    expect(isPreviewableFile(node('a.md'))).toBe(true);
-    expect(isPreviewableFile(node('a.png'))).toBe(true);
-    expect(isPreviewableFile(node('a.ts'))).toBe(false);
-    expect(isPreviewableFile(null)).toBe(false);
   });
 });
 

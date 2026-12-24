@@ -151,10 +151,8 @@ export function ToolPermissionInline({
   return (
     <div className={styles.permission}>
       <div className={styles.header}>
-        <div className={styles['header-icon']}>
-          <ShieldAlert className={styles.shield} />
-        </div>
-        <span className={styles['header-title']}>Permission required</span>
+        <ShieldAlert className={styles.shield} aria-hidden />
+        <span className={styles['header-title']}>Waiting for your permission</span>
         <code className={styles['tool-name']}>{request.tool_name}</code>
       </div>
 

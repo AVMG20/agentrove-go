@@ -117,7 +117,7 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', resolvedTheme === 'dark' ? '#0a0a0b' : '#ffffff');
+      ?.setAttribute('content', resolvedTheme === 'dark' ? '#1b1c20' : '#ffffff');
   }, [resolvedTheme]);
 
   useAppBadge();

@@ -496,7 +496,7 @@ export function useStreamCallbacks({
         queryClient.invalidateQueries({
           queryKey: queryKeys.sandbox.filesMetadataAll(targetSandboxId),
         });
-        // reset (not remove) so open editors refetch; remove leaves stale buffers.
+        // reset (not remove) so an open file viewer refetches.
         queryClient.resetQueries({
           queryKey: queryKeys.sandbox.fileContentAll(targetSandboxId),
         });

@@ -14,16 +14,8 @@ export interface FileContent {
   content: string;
   type: string;
   is_binary: boolean;
-  // Not valid UTF-8: content has replacement characters and must not be saved back.
+  // Not valid UTF-8: content has replacement characters.
   lossy?: boolean;
-  // Identifies the bytes on disk; sent back as base_version on save.
-  version?: string;
-}
-
-export interface UpdateFileResult {
-  success: boolean;
-  message: string;
-  version?: string;
 }
 
 // `all` = uncommitted changes (worktree + index vs HEAD); shown as "Uncommitted".
@@ -34,12 +26,6 @@ export interface GitDiffData {
   has_changes: boolean;
   is_git_repo: boolean;
   error?: string;
-}
-
-export interface GitFileBaselineData {
-  path: string;
-  content: string;
-  is_git_repo: boolean;
 }
 
 export interface GitDiffTotals {
@@ -57,11 +43,6 @@ export interface GitDiffStatsData {
 
 export interface GitFetchBaseData {
   fetched: boolean;
-}
-
-export interface GitChangedPathsData {
-  paths: string[];
-  is_git_repo: boolean;
 }
 
 export interface GitBranchesData {
@@ -98,31 +79,4 @@ export interface GitRemoteUrlData {
   owner: string;
   repo: string;
   remote_url: string;
-}
-
-export interface SearchMatch {
-  line_number: number;
-  line_text: string;
-  match_start: number;
-  match_end: number;
-}
-
-export interface SearchFileResult {
-  path: string;
-  matches: SearchMatch[];
-}
-
-export interface SearchResponse {
-  results: SearchFileResult[];
-  truncated: boolean;
-}
-
-export interface SearchParams {
-  query: string;
-  cwd?: string;
-  caseSensitive?: boolean;
-  regex?: boolean;
-  wholeWord?: boolean;
-  include?: string;
-  exclude?: string;
 }

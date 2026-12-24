@@ -20,25 +20,21 @@
   padding: var(--space-0-5) var(--space-0-5) var(--space-0-5) var(--space-1-5);
 }
 
-.file-icon {
+.icon {
+  flex-shrink: 0;
   height: var(--space-3);
   width: var(--space-3);
 }
 
 .label {
-  @include type.type-mono-meta;
-  color: var(--theme-text-secondary);
-}
-
-// Chat-text selections have no short path:line label — truncate the raw text.
-.label--text {
+  @include type.type-meta;
   @include type.type-overflow;
   max-width: var(--space-48);
+  color: var(--theme-text-secondary);
 }
 
 .remove {
   @include anim.transition-colors;
-  // TODO(refactor): bare `rounded` (4px) has no exact token — using sm
   border-radius: var(--radius-sm);
   padding: var(--space-0-5);
   color: var(--theme-text-quaternary);

@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import clsx from 'clsx';
 import { Map, Terminal } from 'lucide-react';
 import { MarkDown } from '@/components/ui/markdown/MarkDown';
 import type { ToolAggregate } from '@/types/tools.types';
@@ -60,7 +59,7 @@ export const ExitPlanModeTool = memo(function ExitPlanModeTool({
             <div className={styles['icon-wrap']}>
               <Map className={styles['plan-icon']} />
             </div>
-            <span className={styles.title}>Plan Approval</span>
+            <span className={styles.title}>Plan ready for your approval</span>
           </div>
           {planContent && (
             <MessageActions
@@ -73,12 +72,8 @@ export const ExitPlanModeTool = memo(function ExitPlanModeTool({
         </div>
 
         <div className={styles['card-body']}>
-          <p className={styles.description}>
-            The assistant has finished planning and is ready to begin implementation.
-          </p>
-
           {planContent && (
-            <div className={clsx(styles['plan-box'], styles['plan-box--spaced'])}>
+            <div className={styles['plan-box']}>
               <div className={styles['plan-prose']}>
                 <MarkDown content={planContent} />
               </div>
@@ -87,7 +82,7 @@ export const ExitPlanModeTool = memo(function ExitPlanModeTool({
 
           {allowedPrompts.length > 0 && (
             <div className={styles['plan-box--spaced']}>
-              <p className={styles['permissions-label']}>Requested Permissions</p>
+              <p className={styles['permissions-label']}>Requested permissions</p>
               <div className={styles['permissions-list']}>
                 {allowedPrompts.map((item, index) => (
                   <div key={index} className={styles['permission-item']}>
@@ -142,7 +137,7 @@ export const ExitPlanModeTool = memo(function ExitPlanModeTool({
           )}
           {allowedPrompts.length > 0 && (
             <div>
-              <p className={styles['permissions-label']}>Requested Permissions</p>
+              <p className={styles['permissions-label']}>Requested permissions</p>
               <div className={styles['permissions-list']}>
                 {allowedPrompts.map((item, index) => (
                   <div key={index} className={styles['permission-item']}>

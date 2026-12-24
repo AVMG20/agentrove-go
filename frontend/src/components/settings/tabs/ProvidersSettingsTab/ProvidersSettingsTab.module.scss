@@ -6,7 +6,7 @@
 .tab {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .title {
@@ -27,8 +27,8 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-3);
-  border: 1px dashed var(--theme-border);
   border-radius: var(--radius-xl);
+  background-color: var(--theme-surface-secondary);
   padding-block: var(--space-10);
   text-align: center;
 }
@@ -63,7 +63,7 @@
 }
 
 .group-title {
-  @include type.type-default(600);
+  @include type.type-body(600);
   display: flex;
   min-width: 0;
   align-items: center;
@@ -85,8 +85,8 @@
 
 .group-empty {
   @include type.type-meta;
-  border: 1px dashed var(--theme-border);
   border-radius: var(--radius-xl);
+  background-color: var(--theme-surface-secondary);
   padding: var(--space-3) var(--space-4);
   color: var(--theme-text-tertiary);
 }
@@ -97,22 +97,7 @@
 }
 
 .list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.card {
-  @include anim.transition-colors;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-xl);
-  background-color: var(--theme-surface);
-  padding: var(--space-3) var(--space-4);
-  box-shadow: var(--shadow-xs);
-
-  &--new {
-    border-style: dashed;
-  }
+  @include controls.row-group;
 }
 
 .row {
@@ -140,31 +125,25 @@
 }
 
 .row-name {
-  @include type.type-default(500);
+  @include type.type-body(500);
   @include type.type-overflow;
   min-width: 0;
   color: var(--theme-text-primary);
 }
 
 .chip {
-  @include type.type-meta(500);
+  @include type.type-meta;
   flex-shrink: 0;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--radius-full);
-  padding: 0 var(--space-2);
   color: var(--theme-text-tertiary);
 }
 
 .default-badge {
-  @include type.type-meta(600);
+  @include type.type-meta(500);
   flex-shrink: 0;
-  border-radius: var(--radius-md);
-  background-color: var(--theme-surface-tertiary);
+  border-radius: var(--radius-sm);
+  background-color: var(--theme-surface-active);
   padding: 0 var(--space-1-5);
-  color: var(--theme-text-secondary);
-  font-size: 0.625rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--theme-text-primary);
 }
 
 .status {

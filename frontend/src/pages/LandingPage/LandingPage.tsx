@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo, useCallback, useEffect, ReactNode, Suspense } from 'react';
-import clsx from 'clsx';
 import { lazyNamed } from '@/utils/lazyNamed';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useMountEffect } from '@/hooks/useMountEffect';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -33,21 +33,22 @@ import { buildFileStructureFromSandboxFiles } from '@/utils/file';
 import { SplitViewContainer } from '@/components/ui/SplitViewContainer/SplitViewContainer';
 import { CommandMenu } from '@/components/ui/command-menu/CommandMenu';
 import { useCommandMenu } from '@/hooks/useCommandMenu';
-import { useEditorState } from '@/hooks/useEditorState';
 import { viewLoadingFallback } from '@/components/ui/shared/ViewLoadingFallback/ViewLoadingFallback';
 import { PENDING_NEW_CHAT_KEY, type TileId } from '@/types/ui.types';
 import { tileIdToViewType } from '@/utils/tileHelpers';
 import { useCurrentUserQuery } from '@/hooks/queries/useAuthQueries';
 import { useSidebarChatLists } from '@/hooks/queries/useSidebarChatLists';
 import { defaultWorkspaceId } from '@/utils/defaultWorkspace';
-import { PlanSplit } from './PlanSplit';
+import { PlanUsage } from './PlanUsage';
 import { RecentChats } from './RecentChats';
 import iconDark from '/brand/icon-dark.svg';
 import iconLight from '/brand/icon-white.svg';
 import styles from './LandingPage.module.scss';
 
-const Editor = lazyNamed(() => import('@/components/editor/editor-core/Editor'), 'Editor');
-const DiffView = lazyNamed(() => import('@/components/sandbox/git/DiffView/DiffView'), 'DiffView');
+const ChangesView = lazyNamed(
+  () => import('@/components/sandbox/changes/ChangesView'),
+  'ChangesView',
+);
 const TerminalContainer = lazyNamed(
   () => import('@/components/sandbox/terminal/Container/Container'),
   'Container',
@@ -104,7 +105,10 @@ export function LandingPage() {
   const { data: currentUser } = useCurrentUserQuery();
   // Same list as the sidebar (empty → example prompts).
   const { recentChats, workspaceBadgeById, isLoadingChats } = useSidebarChatLists(workspaces);
-  const showRecents = !isLoadingChats && recentChats.length > 0;
+  // The open sidebar already lists them.
+  const isMobile = useIsMobile();
+  const sidebarOpen = useUIStore((s) => s.sidebarOpen);
+  const showRecents = (isMobile || !sidebarOpen) && recentChats.length > 0;
   const greeting = getTimeGreeting();
   // Handles are lowercase — capitalize for the greeting.
   const username = currentUser?.username ?? '';
@@ -185,29 +189,15 @@ export function LandingPage() {
 
   const { data: settings } = useSettingsQuery();
 
-  // Sandbox for editor/@file/branch before a chat exists.
+  // Sandbox for the views, @file and branch before a chat exists.
   const selectedSandboxId = targetWorkspace?.sandbox_id;
 
-  const {
-    data: filesMetadata = [],
-    isLoading: isFilesMetadataLoading,
-    refetch: refetchFilesMetadata,
-  } = useFilesMetadataQuery(selectedSandboxId, undefined, {
-    enabled: !!selectedSandboxId,
-  });
+  const { data: filesMetadata = [] } = useFilesMetadataQuery(selectedSandboxId);
 
   const fileStructure = useMemo(
     () => buildFileStructureFromSandboxFiles(filesMetadata),
     [filesMetadata],
   );
-
-  const { selectedFile, setSelectedFile, isRefreshing, handleRefresh, openFiles, closeFile } =
-    useEditorState(refetchFilesMetadata, undefined, fileStructure);
-
-  // Landing editor tabs are store-backed — clear on sandbox change (effect, not render).
-  useEffect(() => {
-    setSelectedFile(null);
-  }, [selectedSandboxId, setSelectedFile]);
 
   // Global git shortcuts need a sandbox on landing; clear on leave so it doesn't leak.
   useEffect(() => {
@@ -310,26 +300,14 @@ export function LandingPage() {
           return (
             <div className={styles['agent-view']}>
               <div className={styles['agent-panel']}>
-                <div className={styles.greeting}>
-                  <div className={styles['greeting-mark']}>
-                    <img
-                      src={iconDark}
-                      alt="Bitbox"
-                      className={clsx(styles['greeting-logo'], styles['greeting-logo--on-light'])}
-                    />
-                    <img
-                      src={iconLight}
-                      alt="Bitbox"
-                      className={clsx(styles['greeting-logo'], styles['greeting-logo--on-dark'])}
-                    />
-                  </div>
-                  <h1 className={styles['greeting-title']}>
-                    {greeting}
-                    {greetingName && `, ${greetingName}`}
-                  </h1>
-                  <p className={styles['greeting-subtitle']}>What are we building today?</p>
-                  {landingProfile?.id && <PlanSplit profileId={landingProfile.id} />}
-                </div>
+                <h1 className={styles.greeting}>
+                  <img src={iconDark} alt="" className={styles['logo--on-light']} />
+                  <img src={iconLight} alt="" className={styles['logo--on-dark']} />
+                  {greeting}
+                  {greetingName && `, ${greetingName}`}
+                </h1>
+
+                {landingProfile?.id && <PlanUsage profileId={landingProfile.id} />}
 
                 {composerSelectors}
 
@@ -346,19 +324,12 @@ export function LandingPage() {
                   selectedProfileId={landingProfile?.id}
                   onProfileChange={handleProfileChange}
                   agentKind={agentKind}
-                  showTip={false}
                   showBranch={false}
-                  placeholder="Message Bitbox... (@ to mention, / for commands)"
+                  showUsage={false}
                 />
 
                 <div className={styles['panel-below']}>
-                  {showRecents ? (
-                    <RecentChats
-                      chats={recentChats}
-                      workspaceBadgeById={workspaceBadgeById}
-                      onChatSelect={handleChatSelect}
-                    />
-                  ) : (
+                  {!isLoadingChats && recentChats.length === 0 && (
                     <div className={styles['example-prompts']}>
                       {EXAMPLE_PROMPTS.map((prompt) => (
                         <Button
@@ -373,32 +344,21 @@ export function LandingPage() {
                       ))}
                     </div>
                   )}
+                  {showRecents && (
+                    <RecentChats
+                      chats={recentChats}
+                      workspaceBadgeById={workspaceBadgeById}
+                      onChatSelect={handleChatSelect}
+                    />
+                  )}
                 </div>
               </div>
             </div>
           );
-        case 'editor':
-          return (
-            <Suspense fallback={viewLoadingFallback}>
-              <Editor
-                files={fileStructure}
-                selectedFile={selectedFile}
-                onFileSelect={setSelectedFile}
-                openFiles={openFiles}
-                onCloseFile={closeFile}
-                sandboxId={selectedSandboxId}
-                isSandboxSyncing={isFilesMetadataLoading}
-                onRefresh={handleRefresh}
-                isRefreshing={isRefreshing}
-                chatId={undefined}
-              />
-            </Suspense>
-          );
         case 'diff':
-          // Pre-chat: workspace sandbox root; review comments off (no chatId).
           return (
             <Suspense fallback={viewLoadingFallback}>
-              <DiffView chatId={undefined} sandboxId={selectedSandboxId} isVisible={isVisible} />
+              <ChangesView chatId={undefined} sandboxId={selectedSandboxId} isVisible={isVisible} />
             </Suspense>
           );
         case 'terminal':
@@ -438,19 +398,12 @@ export function LandingPage() {
       setMessage,
       composerSelectors,
       showRecents,
+      isLoadingChats,
       recentChats,
       workspaceBadgeById,
       greeting,
       greetingName,
-      fileStructure,
-      selectedFile,
-      setSelectedFile,
-      openFiles,
-      closeFile,
       selectedSandboxId,
-      isFilesMetadataLoading,
-      handleRefresh,
-      isRefreshing,
     ],
   );
 

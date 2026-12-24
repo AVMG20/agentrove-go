@@ -1,30 +1,13 @@
 @use '@/styles/globals/typography' as type;
-@use '@/styles/globals/colors' as colors;
 
 // Shared <pre> bodies for tool output/error snippets (was utils/toolStyles.ts).
-// leading-relaxed (1.625) on mono 10px — keep the original dense-code line-height.
 .output-pre {
   @include type.type-mono(0.75rem, 1.625);
-  max-height: var(--space-48);
+  max-height: var(--space-80);
   overflow: auto;
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   color: var(--theme-text-tertiary);
-
-  // light reads tertiary, dark drops to quaternary — asymmetric, no single token
-  :global([data-theme='dark']) & {
-    color: var(--theme-text-quaternary);
-  }
-}
-
-// Error-tinted output body (error-600 / error-400 == --theme-error-text).
-// Needs its own dark rule to outrank .output-pre's dark override (equal specificity, later wins).
-.output-pre--error {
-  color: var(--theme-error-text);
-
-  :global([data-theme='dark']) & {
-    color: var(--theme-error-text);
-  }
 }
 
 // Agent sub-output body.
@@ -33,7 +16,6 @@
   @include type.type-mono-meta;
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  // TODO(refactor): old `rounded` (0.25rem) has no radius token (sm 0.125 / md 0.375)
   border-radius: var(--radius-sm);
   padding: var(--space-2);
   color: var(--theme-text-secondary);
@@ -47,13 +29,9 @@
 
 .error-pre {
   @include type.type-mono(0.75rem, 1.625);
-  max-height: var(--space-48);
+  max-height: var(--space-80);
   overflow: auto;
   white-space: pre-wrap;
-  word-break: break-all;
-  color: colors.status-color('error', 600);
-
-  :global([data-theme='dark']) & {
-    color: colors.status-color('error', 500);
-  }
+  overflow-wrap: anywhere;
+  color: var(--theme-error);
 }

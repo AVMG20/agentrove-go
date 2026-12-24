@@ -1,22 +1,15 @@
 import { Suspense, use } from 'react';
 import { lazyNamed } from '@/utils/lazyNamed';
 import type { Components } from 'react-markdown';
-import type {
-  AnchorHTMLAttributes,
-  HTMLAttributes,
-  ImgHTMLAttributes,
-  KeyboardEvent,
-  MouseEvent,
-} from 'react';
+import type { AnchorHTMLAttributes, HTMLAttributes, ImgHTMLAttributes } from 'react';
 import clsx from 'clsx';
 import { AttachmentViewer } from '../attachment-viewer/AttachmentViewer';
 import { Link } from '../primitives/Link/Link';
 import { FloatingTooltip } from '../FloatingTooltip/FloatingTooltip';
 import { isImageUrl } from '@/utils/fileTypes';
-import { findFileByToolPath, parseFileHref } from '@/utils/file';
-import type { FileStructure } from '@/types/file-system.types';
+import { parseFileHref } from '@/utils/file';
+import { openChatFile, type ChatFiles } from '@/components/file-viewer/openChatFile';
 import { ChatContext } from '@/contexts/ChatContextDefinition';
-import { useUIStore } from '@/store/uiStore';
 import { createImageAttachment } from './markdownParsing';
 import { CodeBlock } from './CodeBlock';
 import styles from './markdownComponents.module.scss';
@@ -36,36 +29,9 @@ type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement>;
 
 type ImageProps = ImgHTMLAttributes<HTMLImageElement>;
 
-type FileLinkChat = { chatId: string | undefined; fileStructure: FileStructure[] } | null;
-
-function openWorkspaceFile(href: string, chat: FileLinkChat, split: boolean) {
-  if (!chat) return;
-  const parsed = parseFileHref(href);
-  if (!parsed) return;
-  const mapped = findFileByToolPath(chat.fileStructure, parsed.path);
-  useUIStore
-    .getState()
-    .openFileInEditor(mapped?.path ?? parsed.path, chat.chatId, parsed.line, split);
-}
-
-function handleFileLinkClick(
-  event: MouseEvent<HTMLAnchorElement>,
-  href: string,
-  chat: FileLinkChat,
-) {
-  event.preventDefault();
-  event.stopPropagation();
-  openWorkspaceFile(href, chat, event.shiftKey);
-}
-
-function handleFileLinkKeyDown(
-  event: KeyboardEvent<HTMLAnchorElement>,
-  href: string,
-  chat: FileLinkChat,
-) {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  event.preventDefault();
-  openWorkspaceFile(href, chat, event.shiftKey);
+function openFileLink(href: string, chat: ChatFiles | null) {
+  const file = parseFileHref(href);
+  if (chat && file) openChatFile(chat, file.path, file.line);
 }
 
 // Module-level so every MarkdownBlock sees the same components identity forever
@@ -78,21 +44,13 @@ export const MARKDOWN_COMPONENTS: Components = {
       </table>
     </div>
   ),
-  thead: ({ children, ...props }: CommonProps) => (
-    <thead className={styles.thead} {...props}>
-      {children}
-    </thead>
-  ),
+  thead: ({ children, ...props }: CommonProps) => <thead {...props}>{children}</thead>,
   tbody: ({ children, ...props }: CommonProps) => (
     <tbody className={styles.tbody} {...props}>
       {children}
     </tbody>
   ),
-  tr: ({ children, ...props }: CommonProps) => (
-    <tr className={styles.tr} {...props}>
-      {children}
-    </tr>
-  ),
+  tr: ({ children, ...props }: CommonProps) => <tr {...props}>{children}</tr>,
   th: ({ children, ...props }: CommonProps) => (
     <th className={styles.th} {...props}>
       {children}
@@ -220,16 +178,23 @@ export const MARKDOWN_COMPONENTS: Components = {
 
     if (href && /^file:/i.test(href)) {
       return (
-        <FloatingTooltip content={chat ? 'Open in editor · ⇧-click to split' : ''} inline>
+        <FloatingTooltip content={chat ? 'View file' : ''} inline>
           <Link
             {...props}
             variant="unstyled"
             className={clsx(styles.link, styles['file-link'])}
             role="button"
             tabIndex={0}
-            onClick={(event) => handleFileLinkClick(event, href, chat)}
-            onAuxClick={(event) => handleFileLinkClick(event, href, chat)}
-            onKeyDown={(event) => handleFileLinkKeyDown(event, href, chat)}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              openFileLink(href, chat);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              openFileLink(href, chat);
+            }}
           >
             {children}
           </Link>

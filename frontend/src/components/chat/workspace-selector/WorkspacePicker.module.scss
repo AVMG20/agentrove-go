@@ -1,18 +1,20 @@
 @use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
 @use '@/styles/globals/responsive' as responsive;
 
 .trigger {
   @include anim.transition-colors;
-  @include type.type-meta;
+  @include type.type-default(500);
   display: inline-flex;
   min-width: 0;
   align-items: center;
   gap: var(--space-1-5);
   border-radius: var(--radius-md);
-  padding: var(--space-1) var(--space-1-5);
-  color: var(--theme-text-tertiary);
+  min-height: var(--space-7);
+  padding-inline: var(--space-1-5);
+  color: var(--theme-text-secondary);
 
   @include responsive.hover {
     background-color: var(--theme-surface-hover);
@@ -26,8 +28,8 @@
 }
 
 .trigger-icon {
-  height: var(--space-3);
-  width: var(--space-3);
+  height: var(--space-3-5);
+  width: var(--space-3-5);
   flex-shrink: 0;
   color: var(--theme-text-quaternary);
 }
@@ -93,36 +95,11 @@
 }
 
 .search-input {
-  @include type.type-default;
-  height: var(--space-8);
-  width: 100%;
-  border: 1px solid colors.theme-color('border', 0.5);
-  border-radius: var(--radius-lg);
-  background-color: var(--theme-surface-tertiary);
-  padding: var(--space-2) var(--space-8);
-  color: var(--theme-text-primary);
-  box-shadow: var(--shadow-inset);
+  @include controls.input-base;
+  padding-inline: var(--space-8);
 
   &::-webkit-search-cancel-button {
     appearance: none;
-  }
-
-  &::placeholder {
-    color: var(--theme-text-quaternary);
-  }
-
-  &:focus-visible {
-    outline: none;
-    border-color: var(--theme-border-hover);
-    box-shadow:
-      var(--shadow-inset),
-      0 0 0 3px colors.theme-color('text-quaternary', 0.15);
-  }
-
-  // Light reads surface-tertiary, dark reads one step lighter — asymmetric pairing
-  // from the original Tailwind classes, not a plain light/dark token resolution.
-  :global([data-theme='dark']) & {
-    background-color: var(--theme-surface-secondary);
   }
 }
 

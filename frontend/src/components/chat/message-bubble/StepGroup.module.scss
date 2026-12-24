@@ -25,21 +25,15 @@
     margin-block: calc(-1 * var(--space-2));
   }
 
-  :global([data-theme='dark']) & {
-    color: var(--theme-text-quaternary);
-  }
-
   @include responsive.hover {
     color: var(--theme-text-primary);
-
-    :global([data-theme='dark']) & {
-      color: var(--theme-text-secondary);
-    }
   }
 }
 
 .step-spinner {
-  margin-right: var(--space-0-5);
+  flex-shrink: 0;
+  margin-right: var(--space-1);
+  color: var(--theme-accent);
 }
 
 .step-label,
@@ -71,7 +65,10 @@
   }
 }
 
+// The steps hang off their header on a line.
 .step-content {
   @include anim.fade-in;
-  margin-top: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2) var(--space-1);
+  border-left: 1px solid var(--theme-border-secondary);
+  padding-left: var(--space-4);
 }

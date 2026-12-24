@@ -1,4 +1,4 @@
-import { GitBranch } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { useChatQuery } from '@/hooks/queries/useChatQueries';
 import { useSettingsQuery } from '@/hooks/queries/useSettingsQueries';
@@ -27,12 +27,12 @@ export function StreamActionsBar({ chatId }: StreamActionsBarProps) {
         <Button
           key={action.label}
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={() => runAction(action)}
           className={styles['action-button']}
         >
-          <GitBranch className={styles['action-icon']} />
+          <Play className={styles['action-icon']} />
           {action.label}
         </Button>
       ))}

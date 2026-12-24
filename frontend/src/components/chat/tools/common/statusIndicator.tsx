@@ -1,11 +1,12 @@
 import { JSX } from 'react';
-import clsx from 'clsx';
-import { Check, Circle, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
 import type { ToolEventStatus } from '@/types/tools.types';
 import styles from './statusIndicator.module.scss';
 
-export const statusIndicator: Record<ToolEventStatus, JSX.Element> = {
-  completed: <Check className={clsx(styles.icon, styles['icon--completed'])} />,
-  failed: <X className={clsx(styles.icon, styles['icon--failed'])} />,
-  started: <Circle className={clsx(styles.icon, styles['icon--started'])} />,
+// Done is the normal case and gets no mark, so a failed step stands out.
+export const statusIndicator: Record<ToolEventStatus, JSX.Element | null> = {
+  completed: null,
+  failed: <X className={styles.failed} aria-label="Failed" />,
+  started: <Spinner size="xs" className={styles.running} />,
 };

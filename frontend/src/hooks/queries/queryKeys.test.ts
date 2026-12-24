@@ -27,21 +27,10 @@ const CONTRACT: ReadonlyArray<readonly [string, readonly unknown[], readonly unk
     queryKeys.sandbox.gitDiff(SB, 'all', false, '/cwd'),
   ],
   [
-    'sandbox.gitFileBaseline',
-    queryKeys.sandbox.gitFileBaselineAll(SB),
-    queryKeys.sandbox.gitFileBaseline(SB, '/f', '/cwd'),
-  ],
-  [
-    'sandbox.gitChangedPaths',
-    queryKeys.sandbox.gitChangedPathsAll(SB),
-    queryKeys.sandbox.gitChangedPaths(SB, '/cwd'),
-  ],
-  [
     'sandbox.gitBranches',
     queryKeys.sandbox.gitBranchesAll(SB),
     queryKeys.sandbox.gitBranches(SB, '/cwd'),
   ],
-  ['sandbox.search', queryKeys.sandbox.searchAll(SB), queryKeys.sandbox.search(SB, 'q', '/cwd')],
   ['github.pulls', queryKeys.github.pullsAll('o', 'r'), queryKeys.github.pulls('o', 'r')],
   ['subagents', queryKeys.subagentsAll, queryKeys.subagents('c1')],
 ];
@@ -71,11 +60,8 @@ describe('queryKeys prefix-invalidation contract', () => {
         'fileContentAll',
         'filesMetadataAll',
         'gitBranchesAll',
-        'gitChangedPathsAll',
         'gitDiffAll',
-        'gitFileBaselineAll',
         'pullsAll',
-        'searchAll',
         'subagentsAll',
       ].sort(),
     );

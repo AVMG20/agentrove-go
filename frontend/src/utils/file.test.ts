@@ -4,13 +4,10 @@ import toast from 'react-hot-toast';
 import {
   sortFiles,
   getFileName,
-  getAncestorFolderPaths,
   findFileInStructure,
   findFileByToolPath,
-  detectLanguage,
   filterChatAttachmentFiles,
   buildFileStructureFromSandboxFiles,
-  hasActualFiles,
   traverseFileStructure,
   fetchAttachmentBlob,
   downloadAttachmentFile,
@@ -52,16 +49,6 @@ describe('getFileName', () => {
   });
 });
 
-describe('getAncestorFolderPaths', () => {
-  it('returns each cumulative ancestor folder, excluding the file itself', () => {
-    expect(getAncestorFolderPaths('a/b/c/file.ts')).toEqual(['a', 'a/b', 'a/b/c']);
-  });
-
-  it('returns an empty array for a root-level file', () => {
-    expect(getAncestorFolderPaths('file.ts')).toEqual([]);
-  });
-});
-
 describe('findFileInStructure', () => {
   const tree = [folderNode('src', [fileNode('src/a.ts')]), fileNode('root.ts')];
 
@@ -88,22 +75,6 @@ describe('findFileByToolPath', () => {
 
   it('returns undefined for a relative path with no match', () => {
     expect(findFileByToolPath(tree, 'other/foo.ts')).toBeUndefined();
-  });
-});
-
-describe('detectLanguage', () => {
-  it('maps known extensions case-insensitively', () => {
-    expect(detectLanguage('a.ts')).toBe('typescript');
-    expect(detectLanguage('a.PY')).toBe('python');
-  });
-
-  it('falls back to plaintext for unknown extensions', () => {
-    expect(detectLanguage('a.unknownext')).toBe('plaintext');
-    expect(detectLanguage('Makefile')).toBe('plaintext');
-  });
-
-  it('returns javascript for an empty path', () => {
-    expect(detectLanguage('')).toBe('javascript');
   });
 });
 
@@ -156,16 +127,6 @@ describe('buildFileStructureFromSandboxFiles', () => {
       { path: 'bin.dat', type: 'file', is_binary: true },
     ]);
     expect(tree[0].is_binary).toBe(true);
-  });
-});
-
-describe('hasActualFiles', () => {
-  it('is true when a file exists anywhere in the tree', () => {
-    expect(hasActualFiles([folderNode('src', [fileNode('src/a.ts')])])).toBe(true);
-  });
-
-  it('is false for a tree of empty folders', () => {
-    expect(hasActualFiles([folderNode('a', [folderNode('a/b', [])])])).toBe(false);
   });
 });
 

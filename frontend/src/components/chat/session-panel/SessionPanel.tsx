@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type ReactNode } from 'react';
-import { AppWindow, Box, ExternalLink, Folder, GitBranch } from 'lucide-react';
+import { AppWindow, ExternalLink, Folder, GitBranch } from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
@@ -36,7 +36,7 @@ function focusPrimaryAgent() {
   useUIStore.getState().focusTile('agent:primary');
 }
 
-function Card({
+function Section({
   title,
   action,
   children,
@@ -46,9 +46,9 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className={styles.card}>
-      <header className={styles['card-header']}>
-        <h3 className={styles['card-title']}>{title}</h3>
+    <section className={styles.section}>
+      <header className={styles['section-header']}>
+        <h3 className={styles['section-title']}>{title}</h3>
         {action}
       </header>
       {children}
@@ -92,7 +92,7 @@ function ModelRow({
   );
 }
 
-function EnvironmentCard({
+function EnvironmentSection({
   chat,
   workspace,
   branch,
@@ -105,11 +105,7 @@ function EnvironmentCard({
 }) {
   const path = workspace ? projectPath(workspace, chat.worktree_cwd) : undefined;
   return (
-    <Card title="Environment">
-      <Row icon={<Box className={styles.glyph} />}>
-        Your box
-        <span className={styles.secondary}> · Docker</span>
-      </Row>
+    <Section title="Environment">
       {workspace && (
         <Row icon={<Folder className={styles.glyph} />} hint={path}>
           {workspace.name}
@@ -122,16 +118,16 @@ function EnvironmentCard({
         </Row>
       )}
       {children}
-    </Card>
+    </Section>
   );
 }
 
-function ContextCard({ chat }: { chat: Chat }) {
+function ContextSection({ chat }: { chat: Chat }) {
   const { contextUsage } = useChatSessionState();
   if (!contextUsage) return null;
   const { percentage, tone, label, tooltip } = getContextUsageDisplay(contextUsage);
   return (
-    <Card
+    <Section
       title="Context"
       action={
         <FloatingTooltip content={tooltip} className={styles['context-value']}>
@@ -152,19 +148,19 @@ function ContextCard({ chat }: { chat: Chat }) {
           style={{ width: `${percentage}%` }}
         />
       </div>
-    </Card>
+    </Section>
   );
 }
 
 // Only shown once the agent has published something from this chat. A row
 // opens the artifact beside the chat (again: closes it); a modified click, like
 // any link, opens the standalone page.
-function ArtifactsCard({ chatId }: { chatId: string }) {
+function ArtifactsSection({ chatId }: { chatId: string }) {
   const { data: published } = useChatArtifactsQuery(chatId);
   const openId = useOpenArtifactId(chatId);
   if (!published || published.length === 0) return null;
   return (
-    <Card title="Artifacts">
+    <Section title="Artifacts">
       {published.map((artifact) => (
         <a
           key={artifact.id}
@@ -188,7 +184,7 @@ function ArtifactsCard({ chatId }: { chatId: string }) {
           <span className={styles.timestamp}>{getRelativeTime(artifact.updated_at)}</span>
         </a>
       ))}
-    </Card>
+    </Section>
   );
 }
 
@@ -198,7 +194,7 @@ const SUBAGENTS_SHOWN = 5;
 // Only shown while a subagent in this chat is running; finished ones drop out
 // (their panes stay reachable from the in-chat agent card). A row opens the
 // subagent's pane next to the chat; clicking it again closes it.
-function SubagentsCard({ chatId }: { chatId: string }) {
+function SubagentsSection({ chatId }: { chatId: string }) {
   const { data: allSubagents } = useChatSubagentsQuery(chatId);
   const openId = useOpenSubagentId(chatId);
   const modelMap = useModelMap();
@@ -209,9 +205,9 @@ function SubagentsCard({ chatId }: { chatId: string }) {
   const shown = showAll ? subagents : subagents.slice(0, SUBAGENTS_SHOWN);
   const hidden = subagents.length - shown.length;
   return (
-    <Card
+    <Section
       title="Subagents"
-      action={<span className={styles.secondary}>{subagents.length} running</span>}
+      action={<span className={styles.count}>{subagents.length} running</span>}
     >
       {shown.map((subagent) => (
         <SubagentRow
@@ -236,7 +232,7 @@ function SubagentsCard({ chatId }: { chatId: string }) {
           {showAll ? 'Show less' : `Show ${hidden} more`}
         </Button>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -284,7 +280,7 @@ function ChangesRow({
   );
 }
 
-function ChangesCard({
+function ChangesSection({
   chatId,
   sandboxId,
   worktreeCwd,
@@ -312,7 +308,7 @@ function ChangesCard({
   const linkedPR = openPR ?? mergedAtHead;
   const showBranch = stats.branch.files_changed > 0 || !!linkedPR;
   return (
-    <Card title="Changes">
+    <Section title="Changes">
       {hasUncommitted && (
         <ChangesRow
           label="Uncommitted"
@@ -367,7 +363,7 @@ function ChangesCard({
         />
       )}
       {!hasUncommitted && !showBranch && <p className={styles.empty}>No changes</p>}
-    </Card>
+    </Section>
   );
 }
 
@@ -388,18 +384,18 @@ export const SessionPanel = memo(function SessionPanel({ chat, workspace }: Sess
   const branch = branches?.is_git_repo ? branches.current_branch : null;
   return (
     <aside className={styles.panel} aria-label="Session details">
-      <EnvironmentCard chat={chat} workspace={workspace} branch={branch}>
+      <EnvironmentSection chat={chat} workspace={workspace} branch={branch}>
         <ModelRow
           chatId={chat.id}
           sessionAgentKind={chat.session_agent_kind}
           provider={chat.provider}
         />
-      </EnvironmentCard>
-      <ContextCard chat={chat} />
-      <SubagentsCard chatId={chat.id} />
-      <ArtifactsCard chatId={chat.id} />
+      </EnvironmentSection>
+      <ContextSection chat={chat} />
+      <SubagentsSection chatId={chat.id} />
+      <ArtifactsSection chatId={chat.id} />
       {branch && (
-        <ChangesCard
+        <ChangesSection
           chatId={chat.id}
           sandboxId={chat.sandbox_id}
           worktreeCwd={worktreeCwd}

@@ -7,8 +7,9 @@
   @include z.z('titlebar');
   @include type.type-noselect;
   display: flex;
-  // 2.5rem bar + the iOS top inset (0 elsewhere)
-  height: calc(var(--space-10) + var(--safe-area-top));
+  container: title-bar / inline-size;
+  // The bar + the iOS top inset (0 elsewhere)
+  height: calc(var(--space-12) + var(--safe-area-top));
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
@@ -16,20 +17,13 @@
   background-color: var(--theme-surface);
   padding: var(--safe-area-top) var(--space-3) 0;
 
-  // Desktop: chrome above the inset main panel, continuous with the sidebar
-  // header; the panel's own edge replaces the rule.
+  // Desktop: part of the page, which scrolls away under it without a rule.
   @include responsive.media('desktop') {
     border-bottom: none;
-    background-color: var(--theme-surface-chrome);
-    padding-inline: var(--space-2-5) var(--space-2);
   }
 
-  // Fingers: room for 44px targets. On a phone the side padding is tight so the
-  // buttons' own hit areas reach towards the screen edges.
-  @include responsive.media('touch') {
-    height: calc(var(--space-12) + var(--safe-area-top));
-  }
-
+  // On a phone the side padding is tight so the buttons' own hit areas reach
+  // towards the screen edges.
   @include responsive.media('mobile') {
     gap: var(--space-1);
     padding-inline: var(--space-1);

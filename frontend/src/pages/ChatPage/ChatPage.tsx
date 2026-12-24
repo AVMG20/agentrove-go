@@ -3,8 +3,7 @@ import { useParams, Navigate } from 'react-router-dom';
 import { useUIStore } from '@/store/uiStore';
 import { useChatStore } from '@/store/chatStore';
 import { useCommandMenu } from '@/hooks/useCommandMenu';
-import { useActiveViews } from '@/hooks/useActiveViews';
-import type { TileId, ViewType } from '@/types/ui.types';
+import type { TileId } from '@/types/ui.types';
 import { splitSlotOfTile } from '@/utils/tileHelpers';
 import { Chat as ChatComponent } from '@/components/chat/chat-window/Chat';
 import { ChatSessionOrchestrator } from '@/components/chat/chat-window/ChatSessionOrchestrator';
@@ -31,7 +30,6 @@ export function ChatPage() {
   const { chatId } = useParams();
   useCommandMenu();
 
-  const activeViews = useActiveViews();
   const splitChatIds = useUIStore((s) => s.splitChatIds);
   const isMobile = useIsMobile();
 
@@ -91,35 +89,9 @@ export function ChatPage() {
     }
   }, [splitChatIds, isMobile, queryClient]);
 
-  const { fileStructure, refetchFilesMetadata } = useSandboxFiles(currentChat, chatId);
+  const { fileStructure } = useSandboxFiles(currentChat, chatId);
 
   const worktreeCwd = currentChat?.worktree_cwd ?? undefined;
-
-  const prevViewsRef = useRef<{
-    views: ViewType[];
-    sandboxId: string | null;
-  }>({
-    views: [],
-    sandboxId: null,
-  });
-
-  useEffect(() => {
-    if (!currentChat?.sandbox_id) return;
-
-    const prev = prevViewsRef.current;
-    const editorNowActive = activeViews.includes('editor');
-    const editorWasActive = prev.views.includes('editor');
-    const switchedSandbox = prev.sandboxId !== currentChat.sandbox_id;
-
-    if ((editorNowActive && !editorWasActive) || (editorNowActive && switchedSandbox)) {
-      refetchFilesMetadata();
-    }
-
-    prevViewsRef.current = {
-      views: activeViews,
-      sandboxId: currentChat.sandbox_id,
-    };
-  }, [activeViews, currentChat?.sandbox_id, refetchFilesMetadata]);
 
   const workspaces = useWorkspacesList();
   const currentWorkspace = workspaces.find((w) => w.id === currentChat?.workspace_id);
@@ -141,7 +113,7 @@ export function ChatPage() {
       ui.closeSplitChat(chatId);
     }
     useUIStore.setState({
-      pendingFileOpen: null,
+      openedFile: null,
       pendingDiffMode: null,
       createCommitDialogOpen: false,
       createPRDialogOpen: false,

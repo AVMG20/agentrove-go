@@ -93,7 +93,7 @@ export const ToolCard = memo(function ToolCard({
   );
 
   return (
-    // literal `tool-card` is a stable global hook so child actions (OpenInEditorButton,
+    // literal `tool-card` is a stable global hook so child actions (OpenFileButton,
     // AgentTool's open button) can reveal on card hover across module boundaries.
     <div className={clsx('tool-card', className)}>
       <div className={styles.row}>

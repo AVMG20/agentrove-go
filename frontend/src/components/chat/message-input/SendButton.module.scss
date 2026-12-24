@@ -9,8 +9,7 @@
   justify-content: center;
   height: var(--space-8);
   width: var(--space-8);
-  border-radius: var(--radius-full);
-  transform: scale(0.94);
+  border-radius: var(--radius-lg);
   // Phones: a 36px button with a 44px tappable ring.
   @include touch.touch-hit-area;
 
@@ -25,11 +24,6 @@
 
   &:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  &--ready {
-    transform: scale(1);
   }
 
   &--primary {
@@ -42,24 +36,11 @@
   }
 
   &--idle {
-    background-color: var(--theme-surface-active);
-
-    // Phones: nothing to send yet, but the button should still be legible
-    // (half opacity on the light theme's grey all but erased the arrow).
-    @include responsive.media('mobile') {
-      &:disabled {
-        opacity: 1;
-      }
-    }
+    background-color: var(--theme-surface-tertiary);
   }
 
   &--stop {
-    transform: scale(1);
     background-color: var(--theme-surface-active);
-
-    &:active {
-      transform: scale(0.95);
-    }
 
     @include responsive.hover {
       background-color: var(--theme-surface-hover);
@@ -104,7 +85,6 @@
     width: var(--space-5);
   }
 
-  transition: transform var(--duration-base);
   color: var(--theme-text-tertiary);
 
   &--active {

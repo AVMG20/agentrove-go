@@ -1,4 +1,3 @@
-@use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/animations' as anim;
 @use '@/styles/globals/zlayer' as z;
@@ -7,7 +6,6 @@
   display: flex;
   height: 100%;
   flex-direction: column;
-  background-color: var(--theme-surface-secondary);
 }
 
 .container {
@@ -39,9 +37,9 @@
 }
 
 .logo {
-  height: var(--space-7);
-  width: var(--space-7);
-  margin: 0 auto var(--space-3);
+  height: var(--space-10);
+  width: var(--space-10);
+  margin: 0 auto var(--space-4);
 
   // Two variants swap by theme — the dark glyph shows on light surfaces and
   // vice versa, same convention as the landing greeting and message avatars.
@@ -74,9 +72,7 @@
 }
 
 .card {
-  border: 1px solid colors.theme-color('border', 0.5);
-  border-radius: var(--radius-xl);
-  background-color: var(--theme-surface-tertiary);
+  border-radius: var(--radius-2xl);
+  background-color: var(--theme-surface-secondary);
   padding: var(--space-6);
-  box-shadow: var(--shadow-medium);
 }

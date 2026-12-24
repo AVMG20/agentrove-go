@@ -1,12 +1,11 @@
-import { memo, useEffect, useRef, type MouseEvent } from 'react';
+import { memo, useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { Archive, Zap } from 'lucide-react';
-import { AsciiSpinner } from '@/components/ui/AsciiSpinner/AsciiSpinner';
+import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
 import { ChatStatusDot } from '@/components/ui/ChatStatusDot/ChatStatusDot';
 import { chatStatusTone, CHAT_STATUS_LABEL } from '@/utils/message';
 import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
 import { ProviderIcon } from '@/components/ui/icons/ProviderIcon';
 import { useChatAgentKind } from '@/hooks/useChatAgentKind';
-import clsx from 'clsx';
 import { stripMarkdownTitle } from '@/utils/format';
 import { getRelativeTime } from '@/utils/date';
 import type { Chat } from '@/types/chat.types';
@@ -29,6 +28,9 @@ interface SidebarChatItemProps {
   onDropdownClick: (e: React.MouseEvent<HTMLButtonElement>, chat: Chat) => void;
   onMenuAt?: (point: { x: number; y: number }, chat: Chat) => void;
   onArchive?: (chat: Chat) => void;
+  // The second line and time of a row in the Active section.
+  activity?: ReactNode;
+  timestamp?: string;
 }
 
 export const SidebarChatItem = memo(function SidebarChatItem({
@@ -46,6 +48,8 @@ export const SidebarChatItem = memo(function SidebarChatItem({
   onDropdownClick,
   onMenuAt,
   onArchive,
+  activity,
+  timestamp,
 }: SidebarChatItemProps) {
   // Keep the active chat visible when navigation lands on an off-screen row
   const rowRef = useRef<HTMLDivElement>(null);
@@ -56,56 +60,27 @@ export const SidebarChatItem = memo(function SidebarChatItem({
   const isUnread = !isActive && chat.unread;
   const agentKind = useChatAgentKind(chat.id, chat.session_agent_kind, chat.provider);
   const isAutomationRun = !!chat.automation_id;
-  // A bolt marks automation runs in the provider icon's place.
-  const anchorIcon = isAutomationRun ? (
-    <Zap aria-hidden className={clsx(styles['provider-icon'], styles['automation-icon'])} />
-  ) : agentKind ? (
-    <ProviderIcon provider={agentKind} className={styles['provider-icon']} />
-  ) : null;
-  // Persistent status on the leading icon (visible even on hover), mirroring the
-  // sidebar precedence. Running swaps the icon for the accent spinner so live
-  // threads stand out; every other status is a dot on the icon.
   const status = chatStatusTone({
     blocked: isChatBlocked,
     streaming: isChatStreaming,
     completed: isChatCompleted,
     unread: isUnread,
   });
-  const isRunning = status === 'running';
-  const statusLabel = status ? CHAT_STATUS_LABEL[status] : null;
-  // Mirrors the leading-slot render below — the workspace line indents to stay flush with the title
-  const hasLeadingSlot = anchorIcon != null || status != null;
-  const statusSlot = isRunning ? (
-    <span className={styles['status-slot']}>
-      <AsciiSpinner className={styles['running-spinner']} />
-    </span>
-  ) : hasLeadingSlot ? (
-    // The status dot sits on the icon corner (or centers when there's no
-    // provider icon to anchor it).
-    <span className={styles['status-slot']}>
-      {anchorIcon}
-      {status && (
-        <ChatStatusDot
-          tone={status}
-          // Corner-overlay only when there's an icon to anchor to; otherwise
-          // the dot centers in the reserved box.
-          className={clsx(anchorIcon && styles['status-corner'])}
-          ringClassName={styles['status-ring']}
-        />
-      )}
-    </span>
-  ) : null;
-  const restingTooltip = [statusLabel, isAutomationRun && 'Started by an automation']
+  // One mark in front of the title, the most pressing thing first. Most threads
+  // are idle ones on Claude and have none, so a mark stands out.
+  const mark =
+    status === 'running' ? (
+      <Spinner size="xs" className={styles.spinner} />
+    ) : status ? (
+      <ChatStatusDot tone={status} />
+    ) : isAutomationRun ? (
+      <Zap aria-hidden className={styles.icon} />
+    ) : agentKind && agentKind !== 'claude' ? (
+      <ProviderIcon provider={agentKind} className={styles.icon} />
+    ) : null;
+  const markLabel = [status && CHAT_STATUS_LABEL[status], isAutomationRun && 'Automation run']
     .filter(Boolean)
     .join(' · ');
-  const restingIcon = restingTooltip ? (
-    // Wordless dot carries status; the word lives in a tooltip
-    <FloatingTooltip content={restingTooltip} className={styles['status-tooltip']}>
-      {statusSlot}
-    </FloatingTooltip>
-  ) : (
-    statusSlot
-  );
   const handleSelect = (e: MouseEvent<HTMLElement>) => {
     if (e.shiftKey && onOpenInSplit && canOpenInSplit && !isActive) {
       e.preventDefault();
@@ -119,9 +94,14 @@ export const SidebarChatItem = memo(function SidebarChatItem({
       ref={rowRef}
       isActive={isActive}
       isRevealed={isDropdownOpen}
-      isWorking={isRunning}
       onRowClick={handleSelect}
-      leading={restingIcon}
+      leading={
+        <FloatingTooltip content={markLabel} className={styles.mark}>
+          {mark}
+          {/* The activity line already says it. */}
+          {markLabel && !activity && <span className="sr-only">{markLabel}</span>}
+        </FloatingTooltip>
+      }
       title={
         // Tooltip on title only — icon has its own status tooltip.
         <FloatingTooltip
@@ -130,30 +110,21 @@ export const SidebarChatItem = memo(function SidebarChatItem({
               ? `${chat.title} (Shift-click to open in split)`
               : chat.title
           }
-          className={styles['title-tooltip']}
+          className={styles.title}
         >
           <SidebarRowTitle
             label={stripMarkdownTitle(chat.title)}
             isEmphasized={isActive || isUnread}
             isCurrent={isSelected}
-            isWorking={isChatStreaming}
             onClick={handleSelect}
           />
         </FloatingTooltip>
       }
       subtitle={
-        workspaceBadge && (
-          <span
-            className={clsx(
-              styles['workspace-badge'],
-              hasLeadingSlot && styles['workspace-badge--indented'],
-            )}
-          >
-            <span className={styles['workspace-name']}>{workspaceBadge.name}</span>
-          </span>
-        )
+        activity ??
+        (workspaceBadge && <span className={styles.workspace}>{workspaceBadge.name}</span>)
       }
-      timestamp={getRelativeTime(chat.updated_at)}
+      timestamp={timestamp ?? getRelativeTime(chat.updated_at)}
       dropdownLabel="Chat options"
       onDropdownClick={(e) => onDropdownClick(e, chat)}
       onContextMenu={onMenuAt && ((point) => onMenuAt(point, chat))}

@@ -26,14 +26,14 @@
 }
 
 .thinking-icon {
-  height: var(--space-3);
-  width: var(--space-3);
+  height: var(--space-3-5);
+  width: var(--space-3-5);
   color: var(--theme-text-quaternary);
 }
 
 .thinking-label {
-  @include type.type-meta(500);
-  color: var(--theme-text-tertiary);
+  @include type.type-default;
+  color: var(--theme-text-secondary);
 
   // Phones: the preview beside it gives way first, so the label never wraps.
   @include responsive.media('mobile') {
@@ -61,10 +61,10 @@
 }
 
 .thinking-preview {
-  @include type.type-meta;
+  @include type.type-default;
   @include type.type-overflow;
   min-width: 0;
-  max-width: var(--space-48);
+  max-width: var(--space-96);
   color: var(--theme-text-quaternary);
 
   @include responsive.media('mobile') {
@@ -107,7 +107,7 @@
 }
 
 .thinking-text {
-  @include type.type-meta;
+  @include type.type-default;
   max-height: var(--space-80);
   overflow-y: auto;
   white-space: pre-wrap;

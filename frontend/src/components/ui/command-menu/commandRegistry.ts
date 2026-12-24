@@ -5,8 +5,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import {
   MessagesSquare,
   MessageSquarePlus,
-  CodeXml,
   Terminal,
+  FileDiff,
   GitBranch,
   Globe,
   PanelLeftClose,
@@ -137,9 +137,8 @@ export const COMMAND_MENU_SHORTCUT_LABEL = IS_MAC_PLATFORM ? '⌘K' : 'Ctrl+K';
 
 const VIEW_COMMANDS: ViewCommandItem[] = [
   { type: 'view', id: 'agent', label: 'Agent', icon: MessagesSquare, shortcut: 'a' },
-  { type: 'view', id: 'editor', label: 'Editor', icon: CodeXml, shortcut: 'f' },
   { type: 'view', id: 'terminal', label: 'Terminal', icon: Terminal, shortcut: 'x' },
-  { type: 'view', id: 'diff', label: 'Diff', icon: GitBranch, shortcut: 'd' },
+  { type: 'view', id: 'diff', label: 'Changes', icon: FileDiff, shortcut: 'd' },
   { type: 'view', id: 'browser', label: 'Browser', icon: Globe, shortcut: 'b' },
 ];
 
@@ -353,7 +352,7 @@ export function executeCommand(
           queryClient.invalidateQueries({
             queryKey: queryKeys.sandbox.filesMetadataAll(sandboxId),
           }),
-          // The pull rewrote files: open tabs must not keep (and save over) old content.
+          // The pull rewrote files.
           queryClient.invalidateQueries({
             queryKey: queryKeys.sandbox.fileContentAll(sandboxId),
           }),

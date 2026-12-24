@@ -1,4 +1,4 @@
-import { type MouseEvent, type Ref } from 'react';
+import { type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
 import { clearSidebarFilters, type SidebarFilters } from '@/store/sidebarFilters';
@@ -18,7 +18,9 @@ interface SidebarChatListProps {
   hasAnyContent: boolean;
   visiblePinnedChats: Chat[];
   visibleRecentChats: Chat[];
-  hasVisibleContent: boolean;
+  // The filters leave nothing of what's loaded.
+  isFilteredEmpty: boolean;
+  activeThreads: ReactNode;
   recentChatSections: SidebarChatSection[];
   rowProps: ChatRowProps;
   filters: SidebarFilters;
@@ -38,7 +40,8 @@ export function SidebarChatList({
   hasAnyContent,
   visiblePinnedChats,
   visibleRecentChats,
-  hasVisibleContent,
+  isFilteredEmpty,
+  activeThreads,
   recentChatSections,
   rowProps,
   filters,
@@ -57,10 +60,11 @@ export function SidebarChatList({
     <div ref={scrollContainerRef} className={styles.scroll}>
       {!hasAnyContent ? (
         isLoadingChats ? null : (
-          <p className={styles.empty}>No chats yet</p>
+          <p className={styles.empty}>No threads yet</p>
         )
       ) : (
         <div>
+          {activeThreads}
           {visiblePinnedChats.length > 0 && (
             <SidebarSection sectionKey="pinned" title="Pinned">
               <div className={styles.rows}>
@@ -127,10 +131,10 @@ export function SidebarChatList({
                   ),
                 )}
               </div>
-            ) : !hasVisibleContent ? (
+            ) : isFilteredEmpty ? (
               // Filters only narrow loaded pages — Load more may still surface matches.
               <div className={styles['no-match']}>
-                <p className={styles['no-match-text']}>No chats match the current filters</p>
+                <p className={styles['no-match-text']}>No threads match these filters</p>
                 <Button
                   variant="unstyled"
                   onClick={() => onChangeFilters(clearSidebarFilters(filters))}

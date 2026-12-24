@@ -469,7 +469,6 @@ export const Chat = memo(function Chat() {
           dropdownPosition="top"
           showAttachedFilesPreview={true}
           contextUsage={contextUsage}
-          showTip={false}
           chatId={chatId}
         />
       }

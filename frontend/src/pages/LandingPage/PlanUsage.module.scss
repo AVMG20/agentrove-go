@@ -1,0 +1,105 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/responsive' as responsive;
+
+.usage {
+  @include type.type-meta;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4) var(--space-8);
+  margin-bottom: var(--space-6);
+  padding-inline: var(--space-6);
+  color: var(--theme-text-tertiary);
+  font-variant-numeric: tabular-nums;
+
+  @include responsive.media('sm-up') {
+    padding-inline: var(--space-8);
+  }
+}
+
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.name {
+  color: var(--theme-text-secondary);
+}
+
+.used {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--theme-text-primary);
+}
+
+.bar {
+  display: flex;
+  height: var(--space-1-5);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background-color: var(--theme-surface-active);
+}
+
+.segment {
+  background-color: currentColor;
+
+  & + & {
+    box-shadow: inset 2px 0 0 var(--theme-surface);
+  }
+
+  &--normal {
+    color: var(--theme-text-tertiary);
+  }
+
+  &--warning {
+    color: var(--theme-warning);
+  }
+
+  &--danger {
+    color: var(--theme-error);
+  }
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background-color: currentColor;
+}
+
+.blocked {
+  color: var(--theme-error);
+}
+
+// Slot 1 blue, 2 clay, 3 green, as on the proxy's admin page.
+.color--0 {
+  color: var(--theme-info);
+}
+
+.color--1 {
+  color: var(--brand-claude);
+}
+
+.color--2 {
+  color: var(--theme-success);
+}
+
+.color--3 {
+  color: var(--theme-warning);
+}
+
+.color--4 {
+  color: var(--theme-error);
+}

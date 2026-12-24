@@ -9,10 +9,6 @@ import type {
   GitCreateBranchResult,
   GitDiffData,
   GitFetchBaseData,
-  GitFileBaselineData,
-  SearchParams,
-  SearchResponse,
-  UpdateFileResult,
 } from '@/types/sandbox.types';
 import { createMutation } from './createMutation';
 import { queryKeys } from './queryKeys';
@@ -26,8 +22,6 @@ export const useFileContentQuery = (
     queryKey: queryKeys.sandbox.fileContent(sandboxId, filePath),
     queryFn: () => sandboxService.getFileContent(sandboxId!, filePath!),
     enabled: !!sandboxId && !!filePath,
-    // Editor unmounts on chat switch; outlive default 2m gc so reopen hits cache.
-    gcTime: 1000 * 60 * 30,
     ...options,
   });
 };
@@ -47,36 +41,9 @@ export const useFilesMetadataQuery = (
   });
 };
 
-interface UpdateFileParams {
-  sandboxId: string;
-  filePath: string;
-  content: string;
-  baseVersion?: string;
-}
-
-export const useUpdateFileMutation = createMutation<UpdateFileResult, Error, UpdateFileParams>(
-  ({ sandboxId, filePath, content, baseVersion }) =>
-    sandboxService.updateFile(sandboxId, filePath, content, baseVersion),
-  async (queryClient, _data, { sandboxId, filePath }) => {
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.sandbox.fileContent(sandboxId, filePath),
-      }),
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.sandbox.filesMetadataAll(sandboxId),
-      }),
-      invalidateGitState(queryClient, sandboxId),
-    ]);
-  },
-);
-
-// All git-derived caches — refresh together or diff/indicators go stale.
+// The diff and its totals (gitDiffStats shares the key prefix).
 export const invalidateGitState = (queryClient: QueryClient, sandboxId: string) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitDiffAll(sandboxId) }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitFileBaselineAll(sandboxId) }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitChangedPathsAll(sandboxId) }),
-  ]);
+  queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitDiffAll(sandboxId) });
 
 export const useGitBranchesQuery = (
   sandboxId: string | undefined,
@@ -101,7 +68,7 @@ export const useCheckoutBranchMutation = () => {
     onSuccess: async (data, variables) => {
       if (!data.success) return;
       await Promise.all([
-        // reset (not remove) so open editors refetch the new branch's content.
+        // reset (not remove) so an open file viewer refetches the new branch's content.
         queryClient.resetQueries({
           queryKey: queryKeys.sandbox.fileContentAll(variables.sandboxId),
         }),
@@ -160,34 +127,6 @@ export const useGitFetchBaseMutation = createMutation<
   },
 );
 
-// Uncommitted paths for change indicators (no full diff).
-export const useGitChangedPathsQuery = (sandboxId: string | undefined, cwd?: string) => {
-  return useQuery({
-    queryKey: queryKeys.sandbox.gitChangedPaths(sandboxId, cwd),
-    queryFn: () => sandboxService.getGitChangedPaths(sandboxId!, cwd),
-    enabled: !!sandboxId,
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-  });
-};
-
-// HEAD content of a file — editor diff baseline.
-export const useGitFileBaselineQuery = (
-  sandboxId: string | undefined,
-  path: string | undefined,
-  cwd?: string,
-  options?: Partial<UseQueryOptions<GitFileBaselineData>>,
-) => {
-  return useQuery({
-    queryKey: queryKeys.sandbox.gitFileBaseline(sandboxId, path, cwd),
-    queryFn: () => sandboxService.getGitFileBaseline(sandboxId!, path!, cwd),
-    enabled: !!sandboxId && !!path,
-    // Invalidated on git actions; short stale still picks up terminal commits on re-toggle.
-    staleTime: 30_000,
-    ...options,
-  });
-};
-
 export const useGitRemoteUrlQuery = (sandboxId: string, enabled: boolean, cwd?: string) => {
   return useQuery({
     queryKey: queryKeys.sandbox.gitRemoteUrl(sandboxId, cwd),
@@ -208,38 +147,13 @@ export const useGitCommitMutation = createMutation<
   },
 );
 
-export const useSearchInFilesQuery = (
-  sandboxId: string | undefined,
-  params: SearchParams,
-  options?: Partial<UseQueryOptions<SearchResponse>>,
-) => {
-  return useQuery({
-    queryKey: queryKeys.sandbox.search(
-      sandboxId,
-      params.query,
-      params.cwd,
-      params.caseSensitive,
-      params.regex,
-      params.wholeWord,
-      params.include,
-      params.exclude,
-    ),
-    queryFn: () => sandboxService.searchInFiles(sandboxId!, params),
-    enabled: !!sandboxId && params.query.trim().length >= 2,
-    placeholderData: keepPreviousData,
-    staleTime: 15_000,
-    ...options,
-  });
-};
-
-// Diff paths are cwd-relative; editor caches are workspace-root-relative — invalidate all
-// fileContent under this sandbox. Restore doesn't move HEAD, so skip gitFileBaselineAll.
+// Diff paths are cwd-relative, file contents workspace-root-relative — invalidate all
+// fileContent under this sandbox.
 export const invalidateAfterGitRestore = (queryClient: QueryClient, sandboxId: string) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitDiffAll(sandboxId) }),
     queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.filesMetadataAll(sandboxId) }),
     queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.fileContentAll(sandboxId) }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitChangedPathsAll(sandboxId) }),
   ]);
 
 export const useGitRestoreFileMutation = createMutation<

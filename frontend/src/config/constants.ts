@@ -17,9 +17,6 @@ export const DROPDOWN_WIDTH = 192;
 export const DROPDOWN_HEIGHT = 216;
 export const DROPDOWN_MARGIN = 8;
 
-export const MONACO_FONT_FAMILY =
-  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
-
 export const MOBILE_BREAKPOINT = 768;
 // A touch screen whose short side (in CSS px) is under this is a phone: it gets
 // the phone layout either way up (utils/device.ts).

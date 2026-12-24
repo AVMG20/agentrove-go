@@ -12,9 +12,9 @@ describe('buildTerminalTheme', () => {
   it('uses the light base surface and light-mode accents for light', () => {
     const theme = buildTerminalTheme('light');
     expect(theme).toMatchObject({
-      background: '#fafafa',
-      foreground: '#27272a',
-      cursor: '#27272a',
+      background: '#ffffff',
+      foreground: '#181a1f',
+      cursor: '#181a1f',
       cursorAccent: '#ffffff',
       selectionBackground: 'rgba(0, 0, 0, 0.15)',
       selectionInactiveBackground: 'rgba(0, 0, 0, 0.08)',
@@ -27,9 +27,9 @@ describe('buildTerminalTheme', () => {
   it('uses the dark base surface and dark-mode accents for dark', () => {
     const theme = buildTerminalTheme('dark');
     expect(theme).toMatchObject({
-      background: '#121214',
-      foreground: '#e4e4e7',
-      cursorAccent: '#0a0a0a',
+      background: '#1b1c20',
+      foreground: '#eeeff2',
+      cursorAccent: '#1b1c20',
       selectionBackground: 'rgba(255, 255, 255, 0.2)',
     });
     // Dark keeps xterm's built-in ANSI defaults.

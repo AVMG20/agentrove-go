@@ -1,5 +1,4 @@
 @use '@/styles/globals/animations' as anim;
-@use '@/styles/globals/colors' as colors;
 @use '@/styles/globals/responsive' as responsive;
 @use '@/styles/globals/typography' as type;
 @use '@/styles/globals/zlayer' as z;
@@ -13,9 +12,9 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
-  border: 1px solid colors.theme-color('border', 0.5);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-lg);
-  background-color: var(--theme-surface);
+  background-color: var(--theme-surface-secondary);
   box-shadow: var(--shadow-medium);
 
   // Narrow screens: span the terminal instead of overflowing it.

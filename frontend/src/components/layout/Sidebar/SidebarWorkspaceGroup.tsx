@@ -119,7 +119,7 @@ export function SidebarWorkspaceGroup({
           )}
         </div>
       </div>
-      {!collapsed && <div className={styles.body}>{children}</div>}
+      {!collapsed && children}
     </div>
   );
 }

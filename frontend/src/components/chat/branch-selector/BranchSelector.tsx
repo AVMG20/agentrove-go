@@ -2,7 +2,6 @@ import { memo, useMemo } from 'react';
 import { GitBranch } from 'lucide-react';
 import { Dropdown, DropdownItemType } from '@/components/ui/primitives/Dropdown/Dropdown';
 import { useChatContext } from '@/hooks/useChatContext';
-import { useIsSplitMode } from '@/hooks/useIsSplitMode';
 import { useGitBranchesQuery } from '@/hooks/queries/useSandboxQueries';
 import { useBranchCheckout } from '@/hooks/useBranchCheckout';
 import { buildBranchItems, shortenBranchName } from './branchItems';
@@ -22,7 +21,6 @@ export const BranchSelector = memo(function BranchSelector({
   variant = 'default',
 }: BranchSelectorProps) {
   const { sandboxId, worktreeCwd } = useChatContext();
-  const isSplitMode = useIsSplitMode();
 
   const { data: branchesData } = useGitBranchesQuery(sandboxId, !!sandboxId, worktreeCwd);
   const { checkout, isPending } = useBranchCheckout(sandboxId, worktreeCwd);
@@ -47,12 +45,11 @@ export const BranchSelector = memo(function BranchSelector({
       getItemLabel={(branch) => branch}
       onSelect={(branch) => checkout(branch, currentBranch)}
       leftIcon={GitBranch}
+      keepIcon
       getItemShortLabel={shortenBranchName}
       width="16rem"
       dropdownPosition={dropdownPosition}
       disabled={disabled || isPending}
-      compactOnMobile
-      forceCompact={isSplitMode}
       triggerVariant={variant}
       dropdownAlign={dropdownAlign}
       searchable={branchesData.branches.length >= 6}

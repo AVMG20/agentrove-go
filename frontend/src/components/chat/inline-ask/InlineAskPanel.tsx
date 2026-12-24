@@ -12,13 +12,12 @@ import styles from './InlineAskPanel.module.scss';
 interface InlineAskPanelProps {
   chatId: string;
   selection: ComposerSelection;
-  // Owned by the host: Monaco attaches the portal node synchronously and the
-  // chat overlay mounts inline, so each decides when focusing can succeed.
+  // Owned by the host, which focuses it once the panel is in place.
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onClose: () => void;
 }
 
-// Selection ask panel — Monaco content widget or chat-page selection overlay.
+// Asks a question about text selected in the conversation, beside that text.
 export function InlineAskPanel({ chatId, selection, inputRef, onClose }: InlineAskPanelProps) {
   const [question, setQuestion] = useState('');
   const { selectedModelId } = useChatSessionState();
@@ -34,22 +33,13 @@ export function InlineAskPanel({ chatId, selection, inputRef, onClose }: InlineA
     askMutation.mutate({ chatId, selection, question: trimmed, modelId: effectiveModelId });
   };
 
-  const isChatText = 'kind' in selection;
-  const location = isChatText
-    ? 'Selection'
-    : `${selection.path}:${
-        selection.startLine === selection.endLine
-          ? selection.startLine
-          : `${selection.startLine}-${selection.endLine}`
-      }`;
   const hasResult = askMutation.isPending || askMutation.isError || askMutation.data != null;
 
   return (
     <div
       className={styles['inline-ask']}
       onKeyDown={(e) => {
-        // Keep panel keys from falling through to the host (Monaco keybindings,
-        // chat-page shortcuts).
+        // Keep panel keys from reaching the chat page's shortcuts.
         e.stopPropagation();
         // defaultPrevented = a descendant already consumed Escape (the model
         // dropdown's search closes itself) — don't also close the panel.
@@ -57,13 +47,12 @@ export function InlineAskPanel({ chatId, selection, inputRef, onClose }: InlineA
       }}
     >
       <div className={styles['inline-ask-header']}>
-        <span className={styles['inline-ask-location']}>{location}</span>
+        <span className={styles['inline-ask-location']}>Selection</span>
         <ModelSelector
           selectedModelId={effectiveModelId}
           onModelChange={setModelId}
           dropdownPosition="bottom"
           dropdownAlign="right"
-          compact={false}
         />
         <Button
           type="button"
@@ -95,7 +84,7 @@ export function InlineAskPanel({ chatId, selection, inputRef, onClose }: InlineA
               handleSubmit();
             }
           }}
-          placeholder={isChatText ? 'Ask about this selection…' : 'Ask about this code…'}
+          placeholder="Ask about this selection…"
           className={styles['inline-ask-input']}
         />
         <Button

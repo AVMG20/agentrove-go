@@ -9,7 +9,7 @@
 .enhance-button {
   @include anim.transition-colors;
   padding: var(--space-1-5);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-md);
   @include touch.touch-press;
   // Phones: 36px, with a 44px tappable ring.
   @include touch.touch-hit-area;
@@ -52,8 +52,8 @@
 }
 
 .icon {
-  height: var(--space-3);
-  width: var(--space-3);
+  height: var(--space-4);
+  width: var(--space-4);
 
   @include responsive.media('touch') {
     height: var(--space-4);

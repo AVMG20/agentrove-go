@@ -4,10 +4,13 @@
 @use '@/components/chat/touch' as touch;
 
 .details {
-  margin-top: var(--space-1-5);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+  border-radius: var(--radius-lg);
+  background-color: var(--theme-surface-secondary);
+  padding: var(--space-2-5) var(--space-3);
 }
 
 .row {
@@ -72,12 +75,11 @@
 
 .title {
   display: block;
-  // TODO(refactor): no spacing token for 28rem (old max-w-md); scale skips 24rem→32rem
-  max-width: 28rem;
+  max-width: 36rem;
   min-width: 0;
   @include type.type-default;
   @include type.type-overflow;
-  color: var(--theme-text-tertiary);
+  color: var(--theme-text-secondary);
 
   &--running {
     @include anim.text-shimmer;

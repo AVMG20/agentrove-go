@@ -3,7 +3,7 @@
 @use '@/styles/globals/responsive' as responsive;
 
 .row {
-  @include type.type-default;
+  @include type.type-body;
   @include anim.transition-colors;
   display: flex;
   width: 100%;

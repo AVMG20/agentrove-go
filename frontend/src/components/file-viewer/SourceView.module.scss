@@ -1,0 +1,38 @@
+@use '@/styles/globals/colors' as colors;
+@use '@/styles/globals/typography' as type;
+
+.source {
+  --line-height: 1.25rem;
+  @include type.type-mono(0.8125rem, var(--line-height));
+  position: relative;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  padding-block: var(--space-3);
+}
+
+.numbers {
+  position: sticky;
+  left: 0;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  background-color: var(--theme-surface);
+  text-align: right;
+  color: var(--theme-text-quaternary);
+  user-select: none;
+}
+
+.code {
+  padding-right: var(--space-4);
+  color: var(--theme-text-primary);
+}
+
+.target {
+  position: absolute;
+  top: calc(var(--space-3) + (var(--line) - 1) * var(--line-height));
+  right: 0;
+  left: 0;
+  height: var(--line-height);
+  border-left: 3px solid var(--theme-accent);
+  background-color: colors.theme-color('accent', 0.16);
+  pointer-events: none;
+}

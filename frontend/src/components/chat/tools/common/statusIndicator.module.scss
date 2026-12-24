@@ -1,19 +1,11 @@
-@use '@/styles/globals/animations' as anim;
-
-.icon {
-  height: var(--space-3);
-  width: var(--space-3);
+.failed {
+  height: var(--space-3-5);
+  width: var(--space-3-5);
+  flex-shrink: 0;
+  color: var(--theme-error);
 }
 
-.icon--completed {
-  color: var(--theme-success-text);
-}
-
-.icon--failed {
-  color: var(--theme-error-text);
-}
-
-.icon--started {
-  @include anim.pulse;
-  color: var(--theme-text-quaternary);
+.running {
+  flex-shrink: 0;
+  color: var(--theme-accent);
 }
