@@ -288,4 +288,3 @@ func TestPROpenedAndPushTogetherRunOnce(t *testing.T) {
 	h.poll()
 	h.wantTurns(1)
 }
-

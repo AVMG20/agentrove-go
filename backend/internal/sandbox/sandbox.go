@@ -315,5 +315,10 @@ func (s *Sandbox) DiskUsage(ctx context.Context) (int64, bool) {
 // Env returns the full environment agent processes and terminals get.
 func (s *Sandbox) Env() map[string]string { return s.mgr.mergeEnv(s, nil, nil, nil) }
 
+// LaunchEnv is the env a process started with these ExecRequest fields gets.
+func (s *Sandbox) LaunchEnv(extra map[string]string, unset, unsetGlobal []string) map[string]string {
+	return s.mgr.mergeEnv(s, extra, unset, unsetGlobal)
+}
+
 // GitAskpassPath is the askpass helper path inside the box.
 func (s *Sandbox) GitAskpassPath() string { return ContainerAskpass }

@@ -4,6 +4,7 @@ package workspace
 var builtinSlashCommands = []BuiltinSlashCommand{
 	{Value: "/compact", Label: "Compact", Description: "Free up context by summarizing the conversation so far. Optional: /compact [instructions for summarization]"},
 	{Value: "/clear", Label: "Clear", Description: "Start a new session with empty context; previous session stays on disk (resumable with /resume)"},
+	{Value: "/export", Label: "Export", Description: "Export this thread as Markdown (plus the raw Claude Code session) and get download links"},
 	{Value: "/review", Label: "Review", Description: "Review a GitHub pull request; for your working diff use /code-review"},
 	{Value: "/code-review", Label: "Code Review", Description: "Review the current diff for correctness bugs and reuse/simplification/efficiency cleanups. Optional: /code-review [low|medium|high|xhigh|max] [--fix] [--comment] [target]"},
 	{Value: "/security-review", Label: "Security Review", Description: "Complete a security review of the pending changes on the current branch"},

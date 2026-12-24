@@ -118,6 +118,7 @@ export function WorkspaceTile({ tileId, isVisible, chatId, chat, agent }: Worksp
             storageScope={chatId}
             // Spawn shell in worktree so terminal matches agent/editor/diff cwd.
             worktreeCwd={chat?.worktree_cwd ?? undefined}
+            profileId={chat?.profile_id ?? undefined}
             // Background tiles are mounted but zero-size — only fit when visible.
             isVisible={isTerminal && isVisible}
             panelKey={`tile-${tileId}`}

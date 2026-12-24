@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MarkDown } from './MarkDown';
 
@@ -17,5 +17,25 @@ describe('MarkDown math', () => {
   it('lazy-loads KaTeX and renders display math once it arrives', async () => {
     const { container } = render(<MarkDown content={'$$x^2$$'} />);
     await waitFor(() => expect(container.querySelector('.katex')).not.toBeNull());
+  });
+});
+
+const { getBlob } = vi.hoisted(() => ({ getBlob: vi.fn() }));
+vi.mock('@/lib/api', () => ({ apiClient: { getBlob } }));
+
+describe('MarkDown export links', () => {
+  afterEach(cleanup);
+
+  it('downloads an export through the API client instead of navigating', async () => {
+    getBlob.mockResolvedValue(new Blob(['# t']));
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const { getByText } = render(
+      <MarkDown content="[t.md](/api/v1/chat/chats/c1/exports/20261221-101500.md)" />,
+    );
+    fireEvent.click(getByText('t.md'));
+    await waitFor(() =>
+      expect(getBlob).toHaveBeenCalledWith('/chat/chats/c1/exports/20261221-101500.md'),
+    );
   });
 });

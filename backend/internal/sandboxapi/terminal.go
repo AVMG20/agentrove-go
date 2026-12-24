@@ -575,6 +575,13 @@ func (m *Module) terminalWS(w http.ResponseWriter, r *http.Request) {
 		_ = c.Close(websocket.StatusInternalError, "Could not restore the project files")
 		return
 	}
+	if profileID := r.URL.Query().Get("profile_id"); profileID != "" {
+		if sb, err := m.a.Sandboxes.For(ws); err == nil {
+			if err := m.writeTerminalProfile(ctx, user.ID, sb, profileID); err != nil {
+				slog.Warn("point the terminal at the thread's account", "profile", profileID, "err", err)
+			}
+		}
+	}
 	session, err := m.terms.getOrCreate(user.ID, ws, terminalID, cwd)
 	if err != nil {
 		_ = c.Close(websocket.StatusInternalError, "Sandbox unavailable")
