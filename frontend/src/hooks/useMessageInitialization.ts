@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { detectFileType } from '@/utils/fileTypes';
 import { createInitialMessage } from '@/utils/message';
-import { chatStorage } from '@/utils/storage';
+import { useStreamStore } from '@/store/streamStore';
+import { streamCursor } from '@/utils/streamCursor';
 import type { Message } from '@/types/chat.types';
 
 interface UseMessageInitializationParams {
@@ -71,14 +72,15 @@ export function useMessageInitialization({
       };
     });
 
-    // Persist the highest seq from fetched messages so stream reconnection
-    // (useStreamReconnect) can resume from the correct cursor on page refresh.
+    // A turn started from here streams what follows the loaded messages. A live
+    // stream keeps its own cursor: the server's copy of its message can be ahead
+    // of what this tab received, and skipping to it would drop the difference.
     const latestKnownSeq = normalizedMessages.reduce((maxSeq, message) => {
       const seq = Number(message.last_seq);
       return Number.isFinite(seq) && seq > maxSeq ? seq : maxSeq;
     }, 0);
-    if (latestKnownSeq > 0) {
-      chatStorage.setEventId(chatId, String(latestKnownSeq));
+    if (latestKnownSeq > 0 && !useStreamStore.getState().getStreamByChat(chatId)) {
+      streamCursor.set(chatId, latestKnownSeq);
     }
 
     if (

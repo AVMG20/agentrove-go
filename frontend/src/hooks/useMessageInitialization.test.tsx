@@ -4,11 +4,8 @@ import { renderHook } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Message } from '@/types/chat.types';
 
-const { setEventId } = vi.hoisted(() => ({ setEventId: vi.fn() }));
-
-// Only the persistence boundary is mocked; message/fileType normalization stays real.
-vi.mock('@/utils/storage', () => ({ chatStorage: { setEventId } }));
-
+import { useStreamStore } from '@/store/streamStore';
+import { streamCursor } from '@/utils/streamCursor';
 import { useMessageInitialization } from './useMessageInitialization';
 
 function makeMessage(overrides: Partial<Message> = {}): Message {
@@ -49,6 +46,8 @@ function makeParams(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  streamCursor.set('c1', 0);
+  useStreamStore.setState(useStreamStore.getInitialState(), true);
 });
 
 describe('useMessageInitialization', () => {
@@ -75,7 +74,7 @@ describe('useMessageInitialization', () => {
     expect(seeded[0].stream_error).toBe('Overloaded');
   });
 
-  it('persists the highest last_seq for stream-reconnect resumption', () => {
+  it('starts the stream cursor at the highest last_seq', () => {
     const params = makeParams({
       fetchedMessages: [
         makeMessage({ id: 'a', last_seq: 3 }),
@@ -83,14 +82,29 @@ describe('useMessageInitialization', () => {
       ],
     });
     renderHook(() => useMessageInitialization(params));
-    expect(setEventId).toHaveBeenCalledWith('c1', '8');
+    expect(streamCursor.get('c1')).toBe(8);
+  });
+
+  it('leaves the cursor of a live stream alone', () => {
+    streamCursor.set('c1', 4);
+    useStreamStore.getState().addStream({
+      id: 's1',
+      chatId: 'c1',
+      messageId: 'a',
+      startTime: 0,
+      isActive: true,
+    });
+    // The server's copy got ahead of a stalled feed.
+    const params = makeParams({ fetchedMessages: [makeMessage({ id: 'a', last_seq: 9 })] });
+    renderHook(() => useMessageInitialization(params));
+    expect(streamCursor.get('c1')).toBe(4);
   });
 
   it('does not touch state while messages are still loading', () => {
     const params = makeParams({ fetchedMessages: [makeMessage()], isLoading: true });
     renderHook(() => useMessageInitialization(params));
     expect(params.setMessages).not.toHaveBeenCalled();
-    expect(setEventId).not.toHaveBeenCalled();
+    expect(streamCursor.get('c1')).toBe(0);
   });
 
   it('does not re-seed after an abort', () => {

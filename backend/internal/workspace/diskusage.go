@@ -59,13 +59,16 @@ func (d *diskUsage) get(ctx context.Context, mgr *sandbox.Manager, ws *models.Wo
 	entry := usageEntry{WorkspaceID: ws.ID, FilesBytes: sandbox.DirBytes(ctx, ws.WorkspacePath)}
 	if ws.SandboxProvider == sandbox.KindDocker {
 		if sb, err := mgr.For(ws); err == nil {
-			if n, ok := sb.DiskUsage(ctx); ok {
+			if n, ok := sb.DiskUsage(ctx, refresh); ok {
 				entry.SandboxBytes = &n
 			}
 		}
 	}
 	<-d.slots
 	entry.TotalBytes = sumBytes(entry.FilesBytes, entry.SandboxBytes)
+	if ctx.Err() != nil {
+		return entry // cut short, not a size to remember
+	}
 	d.mu.Lock()
 	d.cache[ws.ID] = cachedUsage{at: time.Now(), entry: entry}
 	d.mu.Unlock()

@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api', () => ({ apiClient: mocks.client }));
-vi.mock('@/utils/storage', () => ({ chatStorage: { getEventId: () => null } }));
 vi.mock('@/store/streamStore', () => ({
   useStreamStore: {
     subscribe: (listener: () => void) => {

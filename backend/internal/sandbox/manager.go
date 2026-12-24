@@ -318,6 +318,7 @@ func (m *Manager) stopIdle(ctx context.Context, p Provider, id string) {
 	if err := p.Stop(stopCtx, id); err != nil {
 		slog.Warn("stop idle sandbox", "sandbox", id, "err", err)
 	}
+	m.sizes.forgetLayer(id)
 }
 
 func (m *Manager) mergeEnv(s *Sandbox, extra map[string]string, unset, unsetGlobal []string) map[string]string {

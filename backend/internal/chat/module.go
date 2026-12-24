@@ -55,6 +55,9 @@ type Module struct {
 	// launched (e.g. while the box woke up); it then launches only to finish
 	// as interrupted.
 	stopStarting map[string]bool
+	// stopping: the API is shutting down. No turn starts any more; what is
+	// queued stays queued for the next run.
+	stopping bool
 
 	// routeMu orders session output against turns attaching and detaching:
 	// output that arrives while no turn is attached is held in pending and
@@ -118,6 +121,7 @@ func (m *Module) Start(ctx context.Context) {
 
 func (m *Module) Stop(ctx context.Context) {
 	m.mu.Lock()
+	m.stopping = true
 	turns := make([]*turn, 0, len(m.turns))
 	for _, t := range m.turns {
 		turns = append(turns, t)
@@ -242,7 +246,7 @@ func (m *Module) activeTurn(chatID string) *turn {
 func (m *Module) reserve(chatID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.turns[chatID] != nil || m.starting[chatID] {
+	if m.stopping || m.turns[chatID] != nil || m.starting[chatID] {
 		return false
 	}
 	m.starting[chatID] = true
@@ -261,7 +265,7 @@ func (m *Module) launch(t *turn) {
 	m.mu.Lock()
 	m.turns[t.chatID] = t
 	delete(m.starting, t.chatID)
-	if m.stopStarting[t.chatID] {
+	if m.stopStarting[t.chatID] || m.stopping {
 		delete(m.stopStarting, t.chatID)
 		t.cancelled.Store(true)
 		t.cancel()
@@ -1023,7 +1027,7 @@ func (m *Module) startQueued(prev *turn, sendNowOnly bool, priorDur *int64) bool
 	// Swap prev for a reservation in one step, so nothing else can claim the
 	// chat in between; the new turn replaces prev.
 	m.mu.Lock()
-	if m.turns[prev.chatID] != prev || m.starting[prev.chatID] {
+	if m.stopping || m.turns[prev.chatID] != prev || m.starting[prev.chatID] {
 		m.mu.Unlock()
 		m.st.requeue(ctx, prev.chatID, q)
 		return false

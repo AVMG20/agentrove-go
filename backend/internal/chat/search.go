@@ -42,8 +42,10 @@ func escapeLike(s string) string {
 }
 
 func (m *Module) search(ctx context.Context, userID, q string, limit, perChat int) (map[string]any, error) {
+	// The planner prefers the older chat index, which reads role, created_at
+	// and deleted_at from behind each match's render (megabytes per message).
 	rows, err := m.a.DB.QueryContext(ctx, `SELECT m.id, m.chat_id, m.role, m.content_text, m.created_at, c.title, c.workspace_id, w.name
-		FROM messages m JOIN chats c ON c.id = m.chat_id JOIN workspaces w ON w.id = c.workspace_id
+		FROM messages m INDEXED BY idx_messages_chat_live JOIN chats c ON c.id = m.chat_id JOIN workspaces w ON w.id = c.workspace_id
 		WHERE c.user_id = ? AND c.deleted_at IS NULL AND m.deleted_at IS NULL
 		AND m.content_text LIKE ? ESCAPE '\' ORDER BY m.created_at DESC LIMIT ?`,
 		userID, "%"+escapeLike(q)+"%", searchMaxRows)
@@ -81,6 +83,9 @@ func (m *Module) search(ctx context.Context, userID, q string, limit, perChat in
 		before, match, after := snippet(content, ql)
 		res.Matches = append(res.Matches, searchMatch{MessageID: msgID, Role: role, SnippetBefore: before, SnippetMatch: match, SnippetAfter: after, CreatedAt: created})
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	if n == searchMaxRows || len(order) > limit {
 		truncated = true
 	}
@@ -98,15 +103,11 @@ func (m *Module) search(ctx context.Context, userID, q string, limit, perChat in
 // working in runes so multi-byte text never splits.
 func snippet(content, ql string) (string, string, string) {
 	runes := []rune(content)
-	lower := []rune(strings.ToLower(content))
-	qr := []rune(ql)
+	lower := strings.ToLower(content)
 	idx := -1
-	if len(lower) == len(runes) {
-		for i := 0; i+len(qr) <= len(lower); i++ {
-			if string(lower[i:i+len(qr)]) == ql {
-				idx = i
-				break
-			}
+	if utf8.RuneCountInString(lower) == len(runes) {
+		if i := strings.Index(lower, ql); i >= 0 {
+			idx = utf8.RuneCountInString(lower[:i])
 		}
 	}
 	if idx < 0 {
@@ -117,7 +118,7 @@ func snippet(content, ql string) (string, string, string) {
 	}
 	start := max(0, idx-searchContextBefore)
 	end := min(len(runes), start+searchSnippetMax)
-	matchEnd := min(len(runes), idx+len(qr))
+	matchEnd := min(len(runes), idx+utf8.RuneCountInString(ql))
 	prefix, suffix := "", ""
 	if start > 0 {
 		prefix = "…"

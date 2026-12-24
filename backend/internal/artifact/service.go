@@ -41,6 +41,9 @@ func (a *Artifact) Detail() Detail { return Detail{Artifact: *a, HTML: a.HTML} }
 
 const columns = `id, user_id, chat_id, title, html, is_public, version, pinned_at, created_at, updated_at`
 
+// metaColumns leave out the page, which can be megabytes.
+const metaColumns = `id, user_id, chat_id, title, '', is_public, version, pinned_at, created_at, updated_at`
+
 func scan(row interface{ Scan(...any) error }) (*Artifact, error) {
 	a := &Artifact{}
 	err := row.Scan(&a.ID, &a.UserID, &a.ChatID, &a.Title, &a.HTML, &a.IsPublic, &a.Version, &a.PinnedAt, &a.CreatedAt, &a.UpdatedAt)
@@ -62,8 +65,9 @@ type ListOptions struct {
 	Offset int
 }
 
+// List returns artifacts without their HTML.
 func (s *Service) List(ctx context.Context, userID string, o ListOptions) ([]*Artifact, error) {
-	q := `SELECT ` + columns + ` FROM artifacts WHERE user_id = ?`
+	q := `SELECT ` + metaColumns + ` FROM artifacts WHERE user_id = ?`
 	args := []any{userID}
 	if o.Query != "" {
 		q += ` AND title LIKE ? ESCAPE '\'`
@@ -94,24 +98,43 @@ func (s *Service) List(ctx context.Context, userID string, o ListOptions) ([]*Ar
 	return out, rows.Err()
 }
 
-func (s *Service) Get(ctx context.Context, id, userID string) (*Artifact, error) {
+// find loads one artifact the user owns with the given columns.
+func find(ctx context.Context, q db.Querier, cols, id, userID string) (*Artifact, error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return nil, NotFound()
 	}
-	a, err := scan(s.DB.QueryRowContext(ctx, `SELECT `+columns+` FROM artifacts WHERE id = ? AND user_id = ?`, id, userID))
+	a, err := scan(q.QueryRowContext(ctx, `SELECT `+cols+` FROM artifacts WHERE id = ? AND user_id = ?`, id, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, NotFound()
 	}
 	return a, err
 }
 
+func (s *Service) Get(ctx context.Context, id, userID string) (*Artifact, error) {
+	return find(ctx, s.DB, columns, id, userID)
+}
+
+// meta is Get without the HTML, for ownership checks and the version.
+func (s *Service) meta(ctx context.Context, id, userID string) (*Artifact, error) {
+	return find(ctx, s.DB, metaColumns, id, userID)
+}
+
 // Viewable returns a public artifact, or a private one to its owner or a
 // view-token holder. Everyone else gets 404 so existence doesn't leak.
 func (s *Service) Viewable(ctx context.Context, id, viewerID string, granted bool) (*Artifact, error) {
+	return s.viewable(ctx, columns, id, viewerID, granted)
+}
+
+// ViewableMeta is Viewable without the HTML: open viewers poll it.
+func (s *Service) ViewableMeta(ctx context.Context, id, viewerID string) (*Artifact, error) {
+	return s.viewable(ctx, metaColumns, id, viewerID, false)
+}
+
+func (s *Service) viewable(ctx context.Context, cols, id, viewerID string, granted bool) (*Artifact, error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return nil, NotFound()
 	}
-	a, err := scan(s.DB.QueryRowContext(ctx, `SELECT `+columns+` FROM artifacts WHERE id = ?`, id))
+	a, err := scan(s.DB.QueryRowContext(ctx, `SELECT `+cols+` FROM artifacts WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, NotFound()
 	}
@@ -188,25 +211,39 @@ func (s *Service) Update(ctx context.Context, id, userID string, title, html *st
 			return nil, err
 		}
 	}
-	a, err := s.Get(ctx, id, userID)
-	if err != nil {
-		return nil, err
-	}
-	changed := false
-	if title != nil && *title != a.Title {
-		a.Title, changed = *title, true
-	}
-	if html != nil && *html != a.HTML {
-		a.HTML, changed = *html, true
-	}
-	if isPublic != nil {
-		a.IsPublic = *isPublic
-	}
-	if changed {
-		a.Version++
-	}
-	a.UpdatedAt = db.Now()
-	err = s.DB.Tx(ctx, func(tx *sql.Tx) error {
+	return s.change(ctx, id, userID, func(a *Artifact) error {
+		if title != nil {
+			a.Title = *title
+		}
+		if html != nil {
+			a.HTML = *html
+		}
+		if isPublic != nil {
+			a.IsPublic = *isPublic
+		}
+		return nil
+	})
+}
+
+// change applies fn to the current artifact and saves it, bumping the version
+// when the title or HTML changed. Reading and writing share one transaction:
+// agents send several edits of a page at once, and each must build on the last.
+func (s *Service) change(ctx context.Context, id, userID string, fn func(a *Artifact) error) (*Artifact, error) {
+	var a *Artifact
+	err := s.DB.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if a, err = find(ctx, tx, columns, id, userID); err != nil {
+			return err
+		}
+		title, html := a.Title, a.HTML
+		if err := fn(a); err != nil {
+			return err
+		}
+		changed := a.Title != title || a.HTML != html
+		if changed {
+			a.Version++
+		}
+		a.UpdatedAt = db.Now()
 		if _, err := tx.ExecContext(ctx, `UPDATE artifacts SET title = ?, html = ?, is_public = ?, version = ?, updated_at = ? WHERE id = ?`,
 			a.Title, a.HTML, a.IsPublic, a.Version, a.UpdatedAt, a.ID); err != nil {
 			return err
@@ -216,13 +253,16 @@ func (s *Service) Update(ctx context.Context, id, userID string, title, html *st
 		}
 		return saveVersion(ctx, tx, a)
 	})
-	return a, err
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 // SetPinned pins or unpins without touching the version or updated_at: a pin
 // is list order, not an edit.
 func (s *Service) SetPinned(ctx context.Context, id, userID string, pinned bool) error {
-	if _, err := s.Get(ctx, id, userID); err != nil {
+	if _, err := s.meta(ctx, id, userID); err != nil {
 		return err
 	}
 	var at db.NullTime
@@ -234,7 +274,7 @@ func (s *Service) SetPinned(ctx context.Context, id, userID string, pinned bool)
 }
 
 func (s *Service) Delete(ctx context.Context, id, userID string) error {
-	if _, err := s.Get(ctx, id, userID); err != nil {
+	if _, err := s.meta(ctx, id, userID); err != nil {
 		return err
 	}
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM artifacts WHERE id = ?`, id)

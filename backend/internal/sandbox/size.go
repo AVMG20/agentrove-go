@@ -48,11 +48,20 @@ type boxSizes struct {
 	projects *int64
 }
 
-// sizeCache holds each user's home and projects sizes; computing one is
-// serialized per user so a burst of box polls runs du once.
+// layerSize is the size of a box's own container layer.
+type layerSize struct {
+	at    time.Time
+	bytes int64
+	ok    bool
+}
+
+// sizeCache holds each user's home and projects sizes and each box's layer
+// size; computing one is serialized per user so a burst of box polls measures
+// once.
 type sizeCache struct {
 	mu      sync.Mutex
 	entries map[string]boxSizes
+	layers  map[string]layerSize // by box id
 	locks   map[string]*sync.Mutex
 }
 
@@ -62,6 +71,7 @@ func (c *sizeCache) lock(userID string) *sync.Mutex {
 	if c.locks == nil {
 		c.locks = map[string]*sync.Mutex{}
 		c.entries = map[string]boxSizes{}
+		c.layers = map[string]layerSize{}
 	}
 	l := c.locks[userID]
 	if l == nil {
@@ -77,6 +87,44 @@ func (c *sizeCache) forget(userID string) {
 	c.mu.Unlock()
 }
 
+// forgetLayer drops a box's layer size: stopping empties its /tmp, and a
+// recreated box starts with an empty layer.
+func (c *sizeCache) forgetLayer(boxID string) {
+	c.mu.Lock()
+	delete(c.layers, boxID)
+	c.mu.Unlock()
+}
+
+// minMeasureAge is how old a layer size may be when a refresh is asked for:
+// refreshing every project's usage asks once per project of the same box.
+const minMeasureAge = 10 * time.Second
+
+// layerBytes is the size of a box's container layer. Docker computes it by
+// walking the whole layer (installed packages, build output in /tmp), so the
+// box panel's polling must not ask for it every time.
+func (m *Manager) layerBytes(ctx context.Context, p Provider, userID, boxID string, refresh bool) (int64, bool) {
+	l := m.sizes.lock(userID)
+	l.Lock()
+	defer l.Unlock()
+	maxAge := sizeCacheTTL
+	if refresh {
+		maxAge = minMeasureAge
+	}
+	m.sizes.mu.Lock()
+	e, cached := m.sizes.layers[boxID]
+	m.sizes.mu.Unlock()
+	if cached && time.Since(e.at) < maxAge {
+		return e.bytes, e.ok
+	}
+	n, ok := p.DiskUsage(ctx, boxID)
+	if ctx.Err() == nil {
+		m.sizes.mu.Lock()
+		m.sizes.layers[boxID] = layerSize{at: time.Now(), bytes: n, ok: ok}
+		m.sizes.mu.Unlock()
+	}
+	return n, ok
+}
+
 func (m *Manager) userSizes(ctx context.Context, userID string, refresh bool) boxSizes {
 	l := m.sizes.lock(userID)
 	l.Lock()
@@ -88,6 +136,10 @@ func (m *Manager) userSizes(ctx context.Context, userID string, refresh bool) bo
 		return e
 	}
 	e = boxSizes{at: time.Now(), home: DirBytes(ctx, m.cfg.AgentHomeDir(userID)), projects: DirBytes(ctx, m.cfg.UserWorkspacesDir(userID))}
+	if ctx.Err() != nil {
+		// The client left mid-measure: don't show the next one no sizes.
+		return e
+	}
 	m.sizes.mu.Lock()
 	m.sizes.entries[userID] = e
 	m.sizes.mu.Unlock()

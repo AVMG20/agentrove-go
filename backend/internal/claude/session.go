@@ -4,7 +4,6 @@
 package claude
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"agentrove/internal/agentstream"
 	"agentrove/internal/sandbox"
 
 	"github.com/google/uuid"
@@ -218,7 +218,7 @@ func start(ctx context.Context, proc sandbox.Process, release func(), sandboxID,
 	}
 	stdoutDone, stderrDone := make(chan struct{}), make(chan struct{})
 	go func() { defer close(stderrDone); _, _ = io.Copy(s.stderr, proc.Stderr()) }()
-	go func() { defer close(stdoutDone); s.readLoop(proc.Stdout()) }()
+	go func() { defer close(stdoutDone); agentstream.ReadLines(proc.Stdout(), s.handleLine) }()
 	go func() {
 		err := proc.Wait()
 		// Wait can return before the readers have handled the last lines (the
@@ -271,19 +271,6 @@ func (s *Session) deathError() error {
 		return fmt.Errorf("claude exited: %v", s.exitErr)
 	}
 	return errors.New("claude exited")
-}
-
-func (s *Session) readLoop(r io.Reader) {
-	br := bufio.NewReaderSize(r, 1<<20)
-	for {
-		line, err := br.ReadBytes('\n')
-		if len(line) > 0 {
-			s.handleLine(line)
-		}
-		if err != nil {
-			return
-		}
-	}
 }
 
 // parseLine decodes one stdout line; ok is false for blank or non-JSON lines.

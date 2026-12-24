@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"agentrove/internal/agentstream"
 	"agentrove/internal/httpx"
 	"agentrove/internal/sandbox"
 )
@@ -75,6 +76,11 @@ func rgArgs(o searchOptions) []string {
 // installed there (works with the sandbox stopped), else inside the sandbox.
 func search(ctx context.Context, sb *sandbox.Sandbox, rel string, o searchOptions) (SearchResponse, error) {
 	args := rgArgs(o)
+	prefix := ""
+	if rel != "" {
+		prefix = rel + "/"
+	}
+	found := newRgMatches(searchMaxTotalMatches, prefix)
 	var stdout, stderr string
 	var exit int
 	if rg, err := exec.LookPath("rg"); err == nil {
@@ -94,9 +100,9 @@ func search(ctx context.Context, sb *sandbox.Sandbox, rel string, o searchOption
 		script := `cd /proc/self/fd/3 || exit 125; exec "$@"`
 		cmd := exec.CommandContext(cctx, "sh", append([]string{"-c", script, "rg", rg}, args...)...)
 		cmd.ExtraFiles = []*os.File{dirFile} // becomes fd 3 in the child
-		var so, se bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &so, &se
-		err = cmd.Run()
+		var se bytes.Buffer
+		cmd.Stderr = &se
+		err = runRg(cmd, cancel, found)
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			exit = exitErr.ExitCode()
@@ -106,7 +112,7 @@ func search(ctx context.Context, sb *sandbox.Sandbox, rel string, o searchOption
 		if exit == 125 {
 			return SearchResponse{}, httpx.BadRequest("Search failed: could not enter the search directory")
 		}
-		stdout, stderr = so.String(), se.String()
+		stderr = se.String()
 	} else {
 		res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: append([]string{"rg"}, args...), Cwd: sb.Resolve(rel), Timeout: 2 * time.Minute})
 		if err != nil {
@@ -128,11 +134,32 @@ func search(ctx context.Context, sb *sandbox.Sandbox, rel string, o searchOption
 		}
 		return SearchResponse{}, httpx.BadRequest("Search failed: " + msg)
 	}
-	prefix := ""
-	if rel != "" {
-		prefix = rel + "/"
+	for _, line := range strings.Split(stdout, "\n") {
+		found.add([]byte(line))
 	}
-	return ParseRgJSON(stdout, searchMaxTotalMatches, searchMaxFileMatches, prefix), nil
+	return found.response(searchMaxFileMatches), nil
+}
+
+// runRg feeds rg's output to found as it comes and stops rg once found is
+// full: a common word in a large project matches hundreds of MB of lines, of
+// which only the first few are shown.
+func runRg(cmd *exec.Cmd, stop func(), found *rgMatches) error {
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	agentstream.ReadLines(out, func(line []byte) {
+		if !found.add(line) {
+			stop()
+		}
+	})
+	if err := cmd.Wait(); err != nil && !found.truncated {
+		return err
+	}
+	return nil
 }
 
 type rgEvent struct {
@@ -152,50 +179,58 @@ type rgEvent struct {
 	} `json:"data"`
 }
 
-// ParseRgJSON keeps the first submatch of every match line, grouped by file
-// (paths re-based onto prefix), capped at maxTotal matches.
-func ParseRgJSON(output string, maxTotal, maxPerFile int, prefix string) SearchResponse {
-	results := []SearchFileResult{}
-	index := map[string]int{}
-	total := 0
-	truncated := false
-	for _, line := range strings.Split(output, "\n") {
-		if line == "" {
-			continue
-		}
-		var ev rgEvent
-		if json.Unmarshal([]byte(line), &ev) != nil || ev.Type != "match" {
-			continue
-		}
-		d := ev.Data
-		if d.Path.Text == "" || d.LineNumber == nil || len(d.Submatches) == 0 {
-			continue
-		}
-		if total >= maxTotal {
-			truncated = true
-			break
-		}
-		text, start, end := PrepareMatchLine(d.Lines.Text, d.Submatches[0].Start, d.Submatches[0].End)
-		m := SearchMatch{LineNumber: *d.LineNumber, LineText: text, MatchStart: start, MatchEnd: end}
-		full := prefix + strings.TrimPrefix(d.Path.Text, "./")
-		if i, ok := index[full]; ok {
-			results[i].Matches = append(results[i].Matches, m)
-		} else {
-			index[full] = len(results)
-			results = append(results, SearchFileResult{Path: full, Matches: []SearchMatch{m}})
-		}
-		total++
+// rgMatches collects rg's --json output: the first submatch of every match
+// line, grouped by file (paths re-based onto prefix), at most max matches.
+type rgMatches struct {
+	max       int
+	prefix    string
+	total     int
+	truncated bool
+	results   []SearchFileResult
+	index     map[string]int
+}
+
+func newRgMatches(max int, prefix string) *rgMatches {
+	return &rgMatches{max: max, prefix: prefix, results: []SearchFileResult{}, index: map[string]int{}}
+}
+
+// add takes one output line; false means there is no room for more.
+func (c *rgMatches) add(line []byte) bool {
+	if c.truncated {
+		return false
 	}
+	var ev rgEvent
+	if len(line) == 0 || json.Unmarshal(line, &ev) != nil || ev.Type != "match" {
+		return true
+	}
+	d := ev.Data
+	if d.Path.Text == "" || d.LineNumber == nil || len(d.Submatches) == 0 {
+		return true
+	}
+	if c.total >= c.max {
+		c.truncated = true
+		return false
+	}
+	text, start, end := PrepareMatchLine(d.Lines.Text, d.Submatches[0].Start, d.Submatches[0].End)
+	m := SearchMatch{LineNumber: *d.LineNumber, LineText: text, MatchStart: start, MatchEnd: end}
+	full := c.prefix + strings.TrimPrefix(d.Path.Text, "./")
+	if i, ok := c.index[full]; ok {
+		c.results[i].Matches = append(c.results[i].Matches, m)
+	} else {
+		c.index[full] = len(c.results)
+		c.results = append(c.results, SearchFileResult{Path: full, Matches: []SearchMatch{m}})
+	}
+	c.total++
+	return true
+}
+
+func (c *rgMatches) response(maxPerFile int) SearchResponse {
+	truncated := c.truncated
 	// rg's --max-count doesn't flag clipped files; treat exactly N as clipped.
-	if !truncated {
-		for _, r := range results {
-			if len(r.Matches) >= maxPerFile {
-				truncated = true
-				break
-			}
-		}
+	for _, r := range c.results {
+		truncated = truncated || len(r.Matches) >= maxPerFile
 	}
-	return SearchResponse{Results: results, Truncated: truncated}
+	return SearchResponse{Results: c.results, Truncated: truncated}
 }
 
 // PrepareMatchLine converts rg's UTF-8 byte offsets to code-point offsets,

@@ -199,11 +199,15 @@ func readFrom(root *os.Root, rel string) ([]byte, error) {
 	}
 	// The agent controls file sizes: never buffer more than the cap (the file
 	// may also grow between the stat and the read).
-	f, err := root.Open(rel)
+	f, err := sandbox.OpenRead(root, rel)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	// Again on the opened file: the entry may have been swapped for a pipe.
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, errNotAFile
+	}
 	data, err := io.ReadAll(io.LimitReader(f, maxReadBytes+1))
 	if err != nil {
 		return nil, err
@@ -321,7 +325,7 @@ func writeZip(ctx context.Context, sb *sandbox.Sandbox, w io.Writer) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		f, err := root.Open(it.Path)
+		f, err := sandbox.OpenRead(root, it.Path)
 		if err != nil {
 			continue
 		}

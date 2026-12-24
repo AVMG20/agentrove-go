@@ -1,6 +1,8 @@
 package sandboxapi
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -10,7 +12,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"agentrove/internal/httpx"
 	"agentrove/internal/sandbox"
@@ -190,7 +194,7 @@ func TestPrepareMatchLine(t *testing.T) {
 	}
 }
 
-func TestParseRgJSON(t *testing.T) {
+func TestRgMatches(t *testing.T) {
 	ev := func(path string, line int, text string, s, e int) string {
 		b, _ := json.Marshal(map[string]any{"type": "match", "data": map[string]any{
 			"path": map[string]any{"text": path}, "lines": map[string]any{"text": text},
@@ -205,18 +209,42 @@ func TestParseRgJSON(t *testing.T) {
 		ev("b.go", 1, "foo\n", 0, 3),
 		`not json`,
 	}, "\n")
-	res := ParseRgJSON(out, 2000, 100, ".worktrees/abc/")
+	parse := func(maxTotal, maxPerFile int, prefix string) SearchResponse {
+		c := newRgMatches(maxTotal, prefix)
+		for _, line := range strings.Split(out, "\n") {
+			c.add([]byte(line))
+		}
+		return c.response(maxPerFile)
+	}
+	res := parse(2000, 100, ".worktrees/abc/")
 	if len(res.Results) != 2 || res.Results[0].Path != ".worktrees/abc/src/a.go" || len(res.Results[0].Matches) != 2 || res.Truncated {
 		t.Fatalf("got %+v", res)
 	}
 	if res.Results[0].Matches[1].MatchStart != 2 || res.Results[0].Matches[1].LineNumber != 9 {
 		t.Errorf("match = %+v", res.Results[0].Matches[1])
 	}
-	if r := ParseRgJSON(out, 1, 100, ""); !r.Truncated || len(r.Results) != 1 {
+	if r := parse(1, 100, ""); !r.Truncated || len(r.Results) != 1 {
 		t.Errorf("total cap: %+v", r)
 	}
-	if r := ParseRgJSON(out, 2000, 2, ""); !r.Truncated {
+	if r := parse(2000, 2, ""); !r.Truncated {
 		t.Errorf("per-file cap should flag truncation")
+	}
+}
+
+// A word that matches everywhere must not run (and buffer) the whole search.
+func TestSearchStopsOnceFull(t *testing.T) {
+	cmd := exec.Command("sh", "-c", `while :; do echo '{"type":"match","data":{"path":{"text":"./a"},"lines":{"text":"x"},"line_number":1,"submatches":[{"start":0,"end":1}]}}'; done`)
+	c := newRgMatches(50, "")
+	done := make(chan error, 1)
+	go func() { done <- runRg(cmd, func() { _ = cmd.Process.Kill() }, c) }()
+	select {
+	case err := <-done:
+		if r := c.response(100); err != nil || !r.Truncated || len(r.Results[0].Matches) != 50 {
+			t.Fatalf("err %v, %+v", err, r)
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("search did not stop")
 	}
 }
 
@@ -393,5 +421,40 @@ func TestListFilesNestedRepoAndSubmodule(t *testing.T) {
 	}
 	if len(got) != 3 || got["a.txt"] != "file" || got["sub"] != "directory" || got["nested"] != "directory" {
 		t.Fatalf("listing = %+v", items)
+	}
+}
+
+// Opening a named pipe waits for a writer, forever: a project holding one
+// (outside git, which skips them) must still download.
+func TestZipSkipsNamedPipes(t *testing.T) {
+	parent, _ := filepath.EvalSymlinks(t.TempDir())
+	ws := filepath.Join(parent, "proj")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "a.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(ws, "pipe"), 0o644); err != nil {
+		t.Skip("no named pipes here:", err)
+	}
+	sb := &sandbox.Sandbox{Kind: sandbox.KindDocker, Root: "/home/user/projects/proj", WorkspacePath: ws}
+	var buf bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- writeZip(context.Background(), sb, &buf) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("download hangs on a named pipe")
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(zr.File) != 1 || zr.File[0].Name != "a.txt" {
+		t.Fatalf("files = %v", zr.File)
 	}
 }

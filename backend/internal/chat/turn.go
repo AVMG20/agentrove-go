@@ -110,13 +110,18 @@ type turn struct {
 	// noBackground is set once the CLI refused to background tasks.
 	noBackground atomic.Bool
 
-	mu             sync.Mutex
-	buf            []bufferedEvent
-	flushTimer     *time.Timer // pending timed flush of buf
-	retryAt        time.Time   // no flush before this, after a failed write
-	closed         bool        // finished: no more timed flushes
-	render         []map[string]any
-	renderVersion  int // bumped by applySnapshot
+	mu         sync.Mutex
+	buf        []bufferedEvent
+	flushTimer *time.Timer // pending timed flush of buf
+	retryAt    time.Time   // no flush before this, after a failed write
+	closed     bool        // finished: no more timed flushes
+	render     []map[string]any
+	// tail is the text of the last render block while deltas are still being
+	// merged into it; settleTail writes it back. Merging into the block itself
+	// would copy its whole text for every delta.
+	tail           []byte
+	tailKey        string // the block's text field; "" when settled
+	renderVersion  int    // bumped by applySnapshot
 	textParts      []string
 	lastSeq        int64
 	lastFlush      time.Time
@@ -219,22 +224,30 @@ func (t *turn) applySnapshot(kind string, payload map[string]any) {
 		}
 	}
 	if key != "" && len(t.render) > 0 && t.render[len(t.render)-1]["type"] == kind {
-		last := t.render[len(t.render)-1]
-		prev, _ := last[key].(string)
-		add, _ := payload[key].(string)
-		merged := map[string]any{"type": kind, key: prev + add}
-		// A merged block keeps the time of its first delta: when it started.
-		if ts, ok := last["ts"]; ok {
-			merged["ts"] = ts
+		if t.tailKey == "" {
+			prev, _ := t.render[len(t.render)-1][key].(string)
+			t.tail, t.tailKey = append(t.tail[:0], prev...), key
 		}
-		t.render[len(t.render)-1] = merged
+		add, _ := payload[key].(string)
+		t.tail = append(t.tail, add...)
 		return
 	}
+	t.settleTail()
 	ev := map[string]any{"type": kind}
 	for k, v := range payload {
 		ev[k] = v
 	}
 	t.render = append(t.render, ev)
+}
+
+// settleTail writes the merged text into the last render block. The block
+// keeps the time of its first delta: when it started.
+func (t *turn) settleTail() {
+	if t.tailKey == "" {
+		return
+	}
+	t.render[len(t.render)-1][t.tailKey] = string(t.tail)
+	t.tailKey = ""
 }
 
 // flushLocked persists and publishes the buffer. A failed write keeps the
@@ -313,6 +326,7 @@ func withErrorText(content, errText string) string {
 }
 
 func (t *turn) renderCopy() map[string]any {
+	t.settleTail()
 	events := make([]any, len(t.render))
 	for i, e := range t.render {
 		events[i] = e

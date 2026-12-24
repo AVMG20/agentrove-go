@@ -3,6 +3,7 @@ package automation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"agentrove/internal/app"
 	"agentrove/internal/db"
 )
 
@@ -116,6 +118,45 @@ func TestGitHubPollFiresEachNewPROnce(t *testing.T) {
 	due()
 	if len(*turns) != 2 {
 		t.Fatalf("fired twice: %d turns", len(*turns))
+	}
+}
+
+// The cursor moves past every new item before their runs start, so an item
+// whose run fails must not drop the ones after it.
+func TestGitHubPollGoesOnAfterAFailedRun(t *testing.T) {
+	s, turns := newService(t)
+	gh := &fakeGitHub{}
+	srv := httptest.NewServer(gh)
+	defer srv.Close()
+	s.githubFor = func(context.Context, string) *GitHubClient {
+		c := NewGitHubClient("tok")
+		c.base = srv.URL
+		return c
+	}
+	start := s.a.Hooks.StartChatTurn
+	s.a.Hooks.StartChatTurn = func(r app.ChatTurnRequest) (app.ChatTurnResult, error) {
+		if strings.Contains(r.Prompt, "number: #2\n") {
+			return app.ChatTurnResult{}, errors.New("the box did not start")
+		}
+		return start(r)
+	}
+	ctx := context.Background()
+	x, err := s.Create(ctx, uid, &Input{WorkspaceID: sp(wsID), Name: sp("Triage"), Prompt: sp("Look"), ModelID: sp("sonnet"),
+		CronExpression: sp("*/5 * * * *"), Timezone: sp("UTC"), TriggerType: sp("github"), GithubRepo: sp("o/r"),
+		GithubEvents: &[]string{"issue_opened"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.a.DB.Exec(`UPDATE automations SET next_run_at = ?, github_cursor = ? WHERE id = ?`,
+		db.T(time.Now().Add(-time.Minute)), db.T(time.Now().Add(-time.Hour)), x.ID); err != nil {
+		t.Fatal(err)
+	}
+	for n := 2; n <= 4; n++ {
+		gh.add(n, "bob", false, time.Now().Add(time.Duration(n-10)*time.Minute))
+	}
+	s.RunDue(ctx)
+	if len(*turns) != 2 {
+		t.Fatalf("turns = %d, want issues #3 and #4 to run", len(*turns))
 	}
 }
 

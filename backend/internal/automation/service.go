@@ -738,37 +738,42 @@ func (s *Service) pollGitHub(ctx context.Context, x *Automation) (retry bool, er
 			handled = evs[len(evs)-1].CreatedAt
 		}
 	}
+	// The cursor is past all of these: one that fails to start must not take
+	// the others (or the pushes below) with it.
+	var errs []error
 	for i := range evs {
-		ev := &evs[i]
-		if ev.Event == eventPROpened && ev.Number != nil {
-			// Starts the PR's thread; its later pushes continue it.
-			chatID, err := s.fire(ctx, x, ev)
-			if err != nil {
-				return false, err
-			}
-			if err := s.startThread(ctx, x.ID, *ev.Number, chatID); err != nil {
-				return false, err
-			}
-			continue
-		}
-		if ev.Event == "issue_comment_created" {
-			if err := s.fireComment(ctx, x, ev); err != nil {
-				return false, err
-			}
-			continue
-		}
-		if _, err := s.fire(ctx, x, ev); err != nil {
+		if err := s.fireActivity(ctx, x, &evs[i]); errors.Is(err, ErrWorkspaceNotFound) {
 			return false, err
+		} else if err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if !x.watches(eventPRPushed) {
-		return false, nil
+		return false, errors.Join(errs...)
 	}
 	var openedCursor *time.Time
 	if x.watches(eventPROpened) {
 		openedCursor = &handled
 	}
-	return s.pollPushes(ctx, x, gh, openedCursor)
+	retry, err = s.pollPushes(ctx, x, gh, openedCursor)
+	return retry, errors.Join(append(errs, err)...)
+}
+
+// fireActivity starts the run of one new item.
+func (s *Service) fireActivity(ctx context.Context, x *Automation, ev *ActivityEvent) error {
+	switch {
+	case ev.Event == eventPROpened && ev.Number != nil:
+		// Starts the PR's thread; its later pushes continue it.
+		chatID, err := s.fire(ctx, x, ev)
+		if err != nil {
+			return err
+		}
+		return s.startThread(ctx, x.ID, *ev.Number, chatID)
+	case ev.Event == "issue_comment_created":
+		return s.fireComment(ctx, x, ev)
+	}
+	_, err := s.fire(ctx, x, ev)
+	return err
 }
 
 // EventPrompt appends the triggering GitHub item to the automation prompt.

@@ -12,7 +12,7 @@ import { StreamProcessingError } from '@/types/stream.types';
 import { chatService } from '@/services/chatService';
 import { streamConnection } from '@/services/streamConnection';
 import { logger } from '@/utils/logger';
-import { chatStorage } from '@/utils/storage';
+import { streamCursor } from '@/utils/streamCursor';
 
 export interface StreamOptions {
   chatId: string;
@@ -45,9 +45,6 @@ interface StreamReconnectOptions {
 }
 
 class StreamService {
-  private readonly maxRecentSeqPerChat = 4096;
-  private readonly recentSeqByChat = new Map<string, Set<number>>();
-
   constructor() {
     streamConnection.configure({
       onEnvelopeData: (raw) => this.handleEnvelopeData(raw),
@@ -81,34 +78,6 @@ class StreamService {
     if (error && errorCallback) {
       errorCallback(error, streamMessageId, streamPublicId);
     }
-  }
-
-  private markSeqSeen(chatId: string, seq: number): boolean {
-    let seen = this.recentSeqByChat.get(chatId);
-    if (!seen) {
-      seen = new Set<number>();
-      this.recentSeqByChat.set(chatId, seen);
-    }
-
-    if (seen.has(seq)) {
-      return false;
-    }
-
-    seen.add(seq);
-
-    if (seen.size > this.maxRecentSeqPerChat) {
-      const overflow = seen.size - this.maxRecentSeqPerChat;
-      let removed = 0;
-      for (const value of seen) {
-        seen.delete(value);
-        removed += 1;
-        if (removed >= overflow) {
-          break;
-        }
-      }
-    }
-
-    return true;
   }
 
   private maybeHandleQueueEvent(envelope: StreamEnvelope, chatId: string): void {
@@ -180,14 +149,10 @@ class StreamService {
       return;
     }
 
-    if (!this.markSeqSeen(chatId, seq)) {
-      return;
-    }
-
-    const lastSeq = Number(chatStorage.getEventId(chatId) || 0);
-    if (seq > lastSeq) {
-      chatStorage.setEventId(chatId, String(seq));
-    }
+    // The server sends a chat's events in order, replayed ones first, so
+    // anything at or below the cursor is a repeat.
+    if (seq <= streamCursor.get(chatId)) return;
+    streamCursor.set(chatId, seq);
 
     if (parsed.kind === 'user_steering') {
       useMessageQueueStore
@@ -317,10 +282,9 @@ class StreamService {
   }
 
   async replayStream(options: StreamReconnectOptions): Promise<string> {
-    // From-zero replay must not have the dedup window swallow re-sent seqs.
-    if (!options.afterSeq || options.afterSeq <= 0) {
-      this.recentSeqByChat.delete(options.chatId);
-    }
+    // Also when this tab was further along before: what follows afterSeq is
+    // missing from the message it now builds on, so it has to come again.
+    streamCursor.set(options.chatId, options.afterSeq ?? 0);
     this.registerAndReplay(options.chatId, options.messageId, options);
     return options.messageId;
   }

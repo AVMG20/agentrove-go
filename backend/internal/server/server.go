@@ -64,7 +64,7 @@ func Build(ctx context.Context, a *app.App) (http.Handler, func(context.Context)
 		}
 	}
 
-	handler := httpx.Chain(mux, httpx.Recover, httpx.Logger, httpx.SecurityHeaders, httpx.CORS(a.Cfg.AllowedOrigins))
+	handler := httpx.Chain(mux, httpx.Recover, httpx.Logger, httpx.SecurityHeaders, httpx.CORS(a.Cfg.AllowedOrigins), httpx.Compress)
 	shutdown := func(ctx context.Context) {
 		for i := len(modules) - 1; i >= 0; i-- {
 			if s, ok := modules[i].(Stopper); ok {

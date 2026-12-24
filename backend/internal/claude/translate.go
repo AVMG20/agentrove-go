@@ -404,7 +404,9 @@ func (t *Translator) planEvent() []Event {
 	})
 	for _, id := range ids {
 		if e, ok := t.planTasks[id]; ok {
-			entries = append(entries, e)
+			// A copy: taskUpdate changes the task while earlier events are
+			// still being encoded on other goroutines.
+			entries = append(entries, clone(e))
 		}
 	}
 	t.sawOutput = true

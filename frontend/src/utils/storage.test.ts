@@ -92,41 +92,14 @@ describe('authStorage', () => {
   });
 });
 
-describe('chatStorage event ids', () => {
-  it('scopes event ids per chat under the chat: key namespace', async () => {
-    const { chatStorage } = await load();
-    chatStorage.setEventId('chat-a', '42');
-    expect(chatStorage.getEventId('chat-a')).toBe('42');
-    expect(localStorage.getItem('chat:chat-a:lastEventId')).toBe('42');
-    expect(chatStorage.getEventId('chat-b')).toBeNull();
-
-    chatStorage.removeEventId('chat-a');
-    expect(chatStorage.getEventId('chat-a')).toBeNull();
-  });
-
-  it('prunes to the newest 500 entries, evicting the lowest seqs', async () => {
-    // 505 entries; keys carry the seq as their stored value.
-    for (let seq = 0; seq < 505; seq++) {
-      localStorage.setItem(`chat:c${seq}:lastEventId`, String(seq));
-    }
-    const { chatStorage } = await load();
-    chatStorage.pruneStaleEntries();
-
-    const remaining = Object.keys(localStorage).filter(
-      (k) => k.startsWith('chat:') && k.endsWith(':lastEventId'),
-    );
-    expect(remaining).toHaveLength(500);
-    // The 5 lowest seqs (0..4) are evicted; the newest survive.
-    expect(chatStorage.getEventId('c0')).toBeNull();
-    expect(chatStorage.getEventId('c4')).toBeNull();
-    expect(chatStorage.getEventId('c5')).toBe('5');
-    expect(chatStorage.getEventId('c504')).toBe('504');
-  });
-
-  it('leaves entries untouched when under the cap', async () => {
-    const { chatStorage } = await load();
-    chatStorage.setEventId('only', '1');
-    chatStorage.pruneStaleEntries();
-    expect(chatStorage.getEventId('only')).toBe('1');
+describe('removeStoredStreamCursors', () => {
+  it('drops the stream positions earlier versions stored and nothing else', async () => {
+    localStorage.setItem('chat:a:lastEventId', '42');
+    localStorage.setItem('chat:b:lastEventId', '7');
+    localStorage.setItem('chat:draft', 'kept');
+    localStorage.setItem('auth_token', 'tok');
+    const { removeStoredStreamCursors } = await load();
+    removeStoredStreamCursors();
+    expect(Object.keys(localStorage).sort()).toEqual(['auth_token', 'chat:draft']);
   });
 });

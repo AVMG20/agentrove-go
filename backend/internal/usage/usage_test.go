@@ -216,6 +216,23 @@ func TestFetchSendsTokenAndHeaders(t *testing.T) {
 	}
 }
 
+// Every tab shares one fetch; a tab closed while it runs must not leave the
+// others an error for the next minute.
+func TestUsageSurvivesTheClientLeaving(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"five_hour":{"utilization":10}}`))
+	}))
+	defer srv.Close()
+	m := New(nil)
+	src := &Source{Provider: "p", URL: srv.URL, Token: "tok"}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	m.usage(gone, "u", src, false)
+	if r := m.usage(context.Background(), "u", src, false); r.Status != "ok" {
+		t.Fatalf("usage = %+v", r)
+	}
+}
+
 func TestParseCodexBody(t *testing.T) {
 	var body any
 	_ = json.Unmarshal([]byte(`{"plan_type":"plus","rate_limit":{"allowed":true,"primary_window":{"used_percent":0,"limit_window_seconds":2592000,"reset_after_seconds":2591999,"reset_at":1795545771},"secondary_window":null}}`), &body)

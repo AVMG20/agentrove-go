@@ -4,17 +4,23 @@ import type { ReactNode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PaginatedChats } from '@/types/api.types';
-import type { Chat } from '@/types/chat.types';
+import type { PaginatedChats, PaginatedMessages } from '@/types/api.types';
+import type { Chat, Message } from '@/types/chat.types';
 import { queryKeys } from './queryKeys';
-import { useArchiveChatMutation, usePinChatMutation } from './useChatQueries';
+import {
+  refreshMessages,
+  useArchiveChatMutation,
+  useInfiniteMessagesQuery,
+  usePinChatMutation,
+} from './useChatQueries';
 
-const { setChatArchived, pinChat } = vi.hoisted(() => ({
+const { setChatArchived, pinChat, getMessages } = vi.hoisted(() => ({
+  getMessages: vi.fn(),
   setChatArchived: vi.fn<(chatId: string, archived: boolean) => Promise<Chat>>(),
   pinChat: vi.fn<(chatId: string) => Promise<Chat>>(),
 }));
 vi.mock('@/services/chatService', () => ({
-  chatService: { setChatArchived, pinChat, unpinChat: vi.fn() },
+  chatService: { setChatArchived, pinChat, unpinChat: vi.fn(), getMessages },
 }));
 
 function deferred<T>() {
@@ -240,5 +246,80 @@ describe('usePinChatMutation', () => {
     expect(ids(client, PINNED)).toEqual(['c2', 'pinned']);
     expect(ids(client, RECENTS)).toEqual(['c1', 'c3']);
     expect(ids(client, WS1)).toEqual(['c1']);
+  });
+});
+
+describe('refreshMessages', () => {
+  const LIMIT = 20;
+  let history: string[]; // newest first
+  let queryClient: QueryClient;
+
+  // The server's cursor pagination over `history`.
+  const serve = (_chatId: string, { cursor }: { cursor?: string } = {}) => {
+    const start = cursor ? history.indexOf(cursor) + 1 : 0;
+    const items = history.slice(start, start + LIMIT).map((id) => ({ id }) as Message);
+    const more = start + LIMIT < history.length;
+    return Promise.resolve({
+      items,
+      has_more: more,
+      next_cursor: more ? items[items.length - 1].id : null,
+    } as PaginatedMessages);
+  };
+  const cached = () =>
+    queryClient
+      .getQueryData<InfiniteData<PaginatedMessages>>(queryKeys.messages('c1'))
+      ?.pages.flatMap((page) => page.items.map((message) => message.id));
+
+  async function openChat(pageCount: number) {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const hook = renderHook(() => useInfiniteMessagesQuery('c1'), { wrapper });
+    await act(async () => {
+      await vi.waitFor(() => expect(hook.result.current.data).toBeDefined());
+    });
+    for (let i = 1; i < pageCount; i++) {
+      await act(async () => void (await hook.result.current.fetchNextPage()));
+    }
+    getMessages.mockClear();
+    return hook;
+  }
+
+  beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    history = Array.from({ length: 100 }, (_, i) => `m${100 - i}`);
+    getMessages.mockImplementation(serve);
+  });
+  afterEach(cleanup);
+
+  it('fetches only the newest page, without losing messages between pages', async () => {
+    const hook = await openChat(4);
+    history = ['a51', 'u51', ...history];
+    await act(() => refreshMessages(queryClient, 'c1'));
+    expect(getMessages).toHaveBeenCalledTimes(1);
+    expect(cached()).toEqual(history.slice(0, 82));
+
+    await act(async () => void (await hook.result.current.fetchNextPage()));
+    expect(cached()).toEqual(history);
+  });
+
+  it('reloads everything when the newest page no longer overlaps', async () => {
+    await openChat(2);
+    history = [...Array.from({ length: 30 }, (_, i) => `n${30 - i}`), ...history];
+    await act(() => refreshMessages(queryClient, 'c1'));
+    expect(cached()).toEqual(history.slice(0, 40));
+  });
+
+  it('replaces the client’s own copies of sent messages', async () => {
+    await openChat(2);
+    queryClient.setQueryData<InfiniteData<PaginatedMessages>>(queryKeys.messages('c1'), (old) => ({
+      ...old!,
+      pages: old!.pages.map((page, i) =>
+        i === 0 ? { ...page, items: [{ id: 'local' } as Message, ...page.items] } : page,
+      ),
+    }));
+    history = ['a51', 'u51', ...history];
+    await act(() => refreshMessages(queryClient, 'c1'));
+    expect(cached()).toEqual(history.slice(0, 42));
   });
 });

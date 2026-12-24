@@ -141,3 +141,34 @@ func TestEnqueueRacingReleaseNeverStrands(t *testing.T) {
 		}
 	}
 }
+
+// Shutting down interrupts turns; a message waiting to be sent now must not
+// start a new one that dies with the process.
+func TestShutdownKeepsQueuedMessages(t *testing.T) {
+	m, d := newTestModule(t)
+	rec := recordStarts(t, m)
+	tr := newTestTurn(m)
+	m.turns[testChat] = tr
+	if err := m.st.enqueue(context.Background(), testChat, queued("next")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE queued_messages SET send_now = 1`); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		<-tr.ctx.Done()
+		tr.finish(StatusInterrupted, "")
+		close(tr.done)
+		m.release(tr)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	m.Stop(ctx)
+	waitFor(t, 2*time.Second, "the turn to let go", func() bool { return !m.busy(testChat) })
+	if got := rec.started(); len(got) != 0 || queueLen(t, m) != 1 {
+		t.Fatalf("started %v, %d left queued", got, queueLen(t, m))
+	}
+	if m.reserve(testChat) {
+		t.Fatal("a turn could still start")
+	}
+}

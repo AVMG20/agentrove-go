@@ -308,8 +308,10 @@ func (s *Sandbox) Acquire() func() { return s.mgr.Acquire(s.ID) }
 
 func (s *Sandbox) Touch() { s.mgr.Touch(s.ID) }
 
-func (s *Sandbox) DiskUsage(ctx context.Context) (int64, bool) {
-	return s.provider.DiskUsage(ctx, s.ID)
+// DiskUsage is the size of the box's own layer, cached for a few minutes
+// unless refresh.
+func (s *Sandbox) DiskUsage(ctx context.Context, refresh bool) (int64, bool) {
+	return s.mgr.layerBytes(ctx, s.provider, s.UserID, s.ID, refresh)
 }
 
 // Env returns the full environment agent processes and terminals get.

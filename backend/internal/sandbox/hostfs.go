@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"syscall"
 )
 
 // Host-side helpers for box-writable directories. The agent is root in its
@@ -21,6 +22,13 @@ import (
 // ErrTooLarge is returned by ReadRegular for files above the size cap.
 var ErrTooLarge = errors.New("file is too large")
 
+// OpenRead opens name under root for reading without waiting: opening a named
+// pipe the box left there would otherwise block until something writes to it.
+// Check that the result is a regular file.
+func OpenRead(root *os.Root, name string) (*os.File, error) {
+	return root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+}
+
 // ReadRegular reads name under root only if it is a regular file (not a
 // symlink, not a device or fifo) of at most max bytes.
 func ReadRegular(root *os.Root, name string, max int64) ([]byte, error) {
@@ -31,7 +39,7 @@ func ReadRegular(root *os.Root, name string, max int64) ([]byte, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", name)
 	}
-	f, err := root.OpenFile(name, os.O_RDONLY, 0)
+	f, err := OpenRead(root, name)
 	if err != nil {
 		return nil, err
 	}

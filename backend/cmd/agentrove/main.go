@@ -119,10 +119,7 @@ func run() error {
 		}
 	}
 	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	_ = srv.Shutdown(shutdownCtx)
-	shutdown(shutdownCtx)
+	server.Shutdown(srv, a.Hub, shutdown)
 	return nil
 }
 

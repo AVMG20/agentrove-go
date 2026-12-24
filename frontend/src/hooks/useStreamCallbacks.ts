@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { extractAssistantText, type StreamContentBuffer } from '@/utils/stream';
 import { notifyStreamComplete, notifyStreamFailed } from '@/utils/notifications';
 import { queryKeys } from '@/hooks/queries/queryKeys';
-import { markChatViewed } from '@/hooks/queries/useChatQueries';
+import { markChatViewed, refreshMessages } from '@/hooks/queries/useChatQueries';
 import { invalidateGitState } from '@/hooks/queries/useSandboxQueries';
 import { useBackgroundNotify } from '@/hooks/useBackgroundNotify';
 import type {
@@ -57,6 +57,10 @@ import {
 
 // Token envelopes arrive ~10-50ms apart; 50ms batching (~20/s) avoids thrashing React/cache.
 const STREAM_FLUSH_INTERVAL_MS = 50;
+// The query cache only has to be current when a chat is opened or left (both
+// catch up at once). Every write re-renders the page around the chat, so
+// mid-stream it follows at a slower pace.
+const STREAM_CACHE_INTERVAL_MS = 1000;
 
 interface UseStreamCallbacksParams {
   messages: Message[];
@@ -152,6 +156,7 @@ export function useStreamCallbacks({
   messagesRef.current = messages;
   const timerIdsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const flushTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const cacheTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const chatIdRef = useRef(chatId);
   chatIdRef.current = chatId;
 
@@ -186,15 +191,20 @@ export function useStreamCallbacks({
   // Per-pane timers — each pane flushes into its own messages state.
   const scheduleContentFlush = useCallback(
     (streamId: string) => {
-      const timers = flushTimersRef.current;
-      if (timers.has(streamId)) {
-        return;
-      }
-      const timer = setTimeout(() => {
-        timers.delete(streamId);
-        flushBufferedContent(streamId, { writeToCache: true });
-      }, STREAM_FLUSH_INTERVAL_MS);
-      timers.set(streamId, timer);
+      const schedule = (
+        timers: Map<string, ReturnType<typeof setTimeout>>,
+        delay: number,
+        writeToCache: boolean,
+      ) => {
+        if (timers.has(streamId)) return;
+        const timer = setTimeout(() => {
+          timers.delete(streamId);
+          flushBufferedContent(streamId, { writeToCache });
+        }, delay);
+        timers.set(streamId, timer);
+      };
+      schedule(flushTimersRef.current, STREAM_FLUSH_INTERVAL_MS, false);
+      schedule(cacheTimersRef.current, STREAM_CACHE_INTERVAL_MS, true);
     },
     [flushBufferedContent],
   );
@@ -243,17 +253,25 @@ export function useStreamCallbacks({
 
   useEffect(() => {
     const flushTimers = flushTimersRef.current;
+    const cacheTimers = cacheTimersRef.current;
+    // A chat opened mid-turn starts from the cache, which may trail what its
+    // stream has received, and the next envelope can be minutes away.
+    if (chatId) {
+      for (const [streamId] of streamSessionsForChat(chatId)) scheduleContentFlush(streamId);
+    }
     return () => {
       timerIdsRef.current.forEach(clearTimeout);
       timerIdsRef.current = [];
-      // Persist the buffered tail — the next envelope can be minutes away.
-      for (const [streamId, timer] of flushTimers) {
+      flushTimers.forEach(clearTimeout);
+      flushTimers.clear();
+      // Persist the buffered tail for whoever shows the chat next.
+      for (const [streamId, timer] of cacheTimers) {
         clearTimeout(timer);
         flushBufferedContent(streamId, { writeToCache: true });
       }
-      flushTimers.clear();
+      cacheTimers.clear();
     };
-  }, [flushBufferedContent]);
+  }, [chatId, flushBufferedContent, scheduleContentFlush]);
 
   const setPendingUserMessageId = useCallback(
     (id: string | null) => {
@@ -467,7 +485,7 @@ export function useStreamCallbacks({
         // Server terminals only — an optimistic Stop races the unwind and
         // would refetch pre-terminal state over the local patch.
         if (streamId) {
-          queryClient.invalidateQueries({ queryKey: queryKeys.messages(targetChatId) });
+          void refreshMessages(queryClient, targetChatId);
         }
       }
 
@@ -569,7 +587,7 @@ export function useStreamCallbacks({
       }
 
       if (targetChatId) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.messages(targetChatId) });
+        void refreshMessages(queryClient, targetChatId);
         if (!lostConnection) settleSteeredQueue(targetChatId);
       }
 

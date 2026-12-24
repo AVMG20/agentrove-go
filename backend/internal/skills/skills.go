@@ -191,8 +191,8 @@ func pluginSkillPaths(homeDir, claudeDir, containerClaude string) []skillRoot {
 			InstallPath string `json:"installPath"`
 		} `json:"plugins"`
 	}
-	if !readJSON(filepath.Join(claudeDir, "settings.json"), &settings) ||
-		!readJSON(filepath.Join(claudeDir, "plugins", "installed_plugins.json"), &installed) {
+	if !readJSON(homeDir, filepath.Join(claudeDir, "settings.json"), &settings) ||
+		!readJSON(homeDir, filepath.Join(claudeDir, "plugins", "installed_plugins.json"), &installed) {
 		return nil
 	}
 	ids := make([]string, 0, len(installed.Plugins))
@@ -232,8 +232,20 @@ func pluginSkillPaths(homeDir, claudeDir, containerClaude string) []skillRoot {
 	return out
 }
 
-func readJSON(p string, v any) bool {
-	b, err := os.ReadFile(p)
+// readJSON decodes the file p below homeDir. The box writes these files, so
+// they are read like the skills themselves: a link to /dev/zero or a named
+// pipe must not take the API down.
+func readJSON(homeDir, p string, v any) bool {
+	rel, err := filepath.Rel(homeDir, p)
+	if err != nil {
+		return false
+	}
+	root, err := os.OpenRoot(homeDir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	b, err := readFileLimited(root, filepath.ToSlash(rel))
 	return err == nil && json.Unmarshal(b, v) == nil
 }
 

@@ -71,15 +71,25 @@ func ApplyEdits(html string, edits []Edit) (string, error) {
 }
 
 func (s *Service) Edit(ctx context.Context, id, userID string, edits []Edit, title *string) (*Artifact, error) {
-	a, err := s.Get(ctx, id, userID)
-	if err != nil {
-		return nil, err
+	if title != nil {
+		if err := validTitle(*title); err != nil {
+			return nil, err
+		}
 	}
-	html, err := ApplyEdits(a.HTML, edits)
-	if err != nil {
-		return nil, err
-	}
-	return s.Update(ctx, id, userID, title, &html, nil)
+	return s.change(ctx, id, userID, func(a *Artifact) error {
+		html, err := ApplyEdits(a.HTML, edits)
+		if err != nil {
+			return err
+		}
+		if err := validHTML(html); err != nil {
+			return err
+		}
+		a.HTML = html
+		if title != nil {
+			a.Title = *title
+		}
+		return nil
+	})
 }
 
 type VersionInfo struct {
@@ -89,7 +99,7 @@ type VersionInfo struct {
 }
 
 func (s *Service) Versions(ctx context.Context, id, userID string) ([]VersionInfo, error) {
-	if _, err := s.Get(ctx, id, userID); err != nil {
+	if _, err := s.meta(ctx, id, userID); err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT version, title, created_at FROM artifact_versions WHERE artifact_id = ? ORDER BY version DESC`, id)
@@ -146,7 +156,7 @@ type PageError struct {
 // ReportErrors records script errors seen while the owner viewed a version;
 // repeats of a message collapse into one row.
 func (s *Service) ReportErrors(ctx context.Context, id, userID string, version int, messages []string) error {
-	a, err := s.Get(ctx, id, userID)
+	a, err := s.meta(ctx, id, userID)
 	if err != nil {
 		return err
 	}
@@ -194,7 +204,7 @@ func (s *Service) Errors(ctx context.Context, id string, version int) ([]PageErr
 }
 
 func (s *Service) State(ctx context.Context, id, userID string) (map[string]json.RawMessage, error) {
-	if _, err := s.Get(ctx, id, userID); err != nil {
+	if _, err := s.meta(ctx, id, userID); err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT key, value FROM artifact_state WHERE artifact_id = ? ORDER BY key`, id)
@@ -218,7 +228,7 @@ func (s *Service) SetState(ctx context.Context, id, userID, key string, value js
 	if n := utf8.RuneCountInString(key); n < 1 || n > MaxStateKey {
 		return httpx.Unprocessable(fmt.Sprintf("key must be between 1 and %d characters", MaxStateKey))
 	}
-	if _, err := s.Get(ctx, id, userID); err != nil {
+	if _, err := s.meta(ctx, id, userID); err != nil {
 		return err
 	}
 	if value == nil || string(value) == "null" {

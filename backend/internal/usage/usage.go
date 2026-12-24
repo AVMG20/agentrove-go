@@ -513,6 +513,9 @@ func (m *Module) usage(ctx context.Context, userID string, src *Source, refresh 
 	if ok && time.Since(cached.at) < limit {
 		return cached.res
 	}
+	// The result is shared with every tab for a minute: a client leaving
+	// mid-request must not leave them an error. Both fetches time out.
+	ctx = context.WithoutCancel(ctx)
 	var res Response
 	if src.Agy != nil {
 		res = m.fetchAgy(ctx, src.Agy)

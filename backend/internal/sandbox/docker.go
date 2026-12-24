@@ -395,26 +395,59 @@ func (d *DockerProvider) Exec(ctx context.Context, sandboxID string, req ExecReq
 			_ = att.CloseWrite()
 		}()
 	}
-	var stdout, stderr bytes.Buffer
-	done := make(chan error, 1)
-	go func() {
-		_, err := stdcopy.StdCopy(&stdout, &stderr, att.Reader)
-		done <- err
-	}()
-	select {
-	case <-ctx.Done():
-		att.Close()
-		return ExecResult{ExitCode: -1, Stdout: stdout.String(), Stderr: stderr.String()}, ctx.Err()
-	case err := <-done:
-		if err != nil && !errors.Is(err, io.EOF) {
-			return ExecResult{}, err
-		}
+	res, err := collectOutput(ctx, att.Reader, att.Close)
+	if err != nil {
+		return res, err
 	}
 	insp, err := d.cli.ContainerExecInspect(ctx, created.ID)
 	if err != nil {
 		return ExecResult{}, err
 	}
-	return ExecResult{ExitCode: insp.ExitCode, Stdout: stdout.String(), Stderr: stderr.String()}, nil
+	res.ExitCode = insp.ExitCode
+	return res, nil
+}
+
+// maxExecOutput bounds each of stdout and stderr of one Exec. The box decides
+// how much a command prints (a diff of a multi-GB untracked file, a replaced
+// binary), and all of it is held in memory: without a cap it can take the API
+// down. A var so tests can lower it.
+var maxExecOutput = 64 << 20
+
+// ErrOutputTooLarge is Exec's answer for a command that printed more than
+// maxExecOutput.
+var ErrOutputTooLarge = errors.New("the command printed too much output")
+
+type cappedBuffer struct{ bytes.Buffer }
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b.Len()+len(p) > maxExecOutput {
+		return 0, ErrOutputTooLarge
+	}
+	return b.Buffer.Write(p)
+}
+
+// collectOutput demultiplexes an exec's output until it ends, ctx is done or
+// a stream exceeds maxExecOutput. closeConn must end reads from r.
+func collectOutput(ctx context.Context, r io.Reader, closeConn func()) (ExecResult, error) {
+	var stdout, stderr cappedBuffer
+	done := make(chan error, 1)
+	go func() {
+		_, err := stdcopy.StdCopy(&stdout, &stderr, r)
+		done <- err
+	}()
+	var err error
+	select {
+	case <-ctx.Done():
+		closeConn()
+		// The buffers are the copier's until it returns.
+		<-done
+		return ExecResult{ExitCode: -1, Stdout: stdout.String(), Stderr: stderr.String()}, ctx.Err()
+	case err = <-done:
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		return ExecResult{}, err
+	}
+	return ExecResult{Stdout: stdout.String(), Stderr: stderr.String()}, nil
 }
 
 // dockerProcess is a long-lived exec with demultiplexed stdio. The command is

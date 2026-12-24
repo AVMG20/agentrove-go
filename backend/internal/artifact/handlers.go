@@ -226,7 +226,7 @@ func (m *Module) view(w http.ResponseWriter, r *http.Request) error {
 	if viewer != nil {
 		viewerID = viewer.ID
 	}
-	a, err := m.svc.Viewable(r.Context(), r.PathValue("id"), viewerID, false)
+	a, err := m.svc.ViewableMeta(r.Context(), r.PathValue("id"), viewerID)
 	if err != nil {
 		return err
 	}

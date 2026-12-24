@@ -83,31 +83,21 @@ export interface ContentRenderSnapshot {
   events?: AssistantStreamEvent[];
 }
 
-// Parallel textParts so getContentText() is a join, not an events scan.
+// The text is kept alongside, so getContentText() isn't an events scan.
 // Seeded on reconnect so resumed streams append rather than restart.
 export class StreamContentBuffer {
   private events: AssistantStreamEvent[];
-  private textParts: string[];
+  private text: string;
 
   constructor(initialEvents: AssistantStreamEvent[] = [], initialText = '') {
     this.events = [...initialEvents];
-    this.textParts = [];
-
-    if (initialText) {
-      this.textParts.push(initialText);
-    } else if (initialEvents.length > 0) {
-      for (const event of initialEvents) {
-        if (event.type === 'assistant_text' && event.text) {
-          this.textParts.push(event.text);
-        }
-      }
-    }
+    this.text =
+      initialText ||
+      initialEvents.map((event) => (event.type === 'assistant_text' ? event.text : '')).join('');
   }
 
   push(event: AssistantStreamEvent): void {
-    if (event.type === 'assistant_text' && event.text) {
-      this.textParts.push(event.text);
-    }
+    if (event.type === 'assistant_text') this.text += event.text;
     // Merge token deltas into the tail so the event list grows per segment, not
     // per token, keeping the first delta's ts (when the block started). Replace
     // rather than mutate — earlier snapshots share the object.
@@ -127,7 +117,7 @@ export class StreamContentBuffer {
   }
 
   getContentText(): string {
-    return this.textParts.join('');
+    return this.text;
   }
 
   snapshot(): ContentRenderSnapshot {

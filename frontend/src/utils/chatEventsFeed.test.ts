@@ -11,7 +11,13 @@ class FakeEventSource {
   readyState = FakeEventSource.CONNECTING;
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  addEventListener() {}
+  private listeners = new Map<string, () => void>();
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, listener);
+  }
+  ping() {
+    this.listeners.get('ping')?.();
+  }
   close() {
     this.readyState = FakeEventSource.CLOSED;
   }
@@ -62,6 +68,21 @@ describe('subscribeChatEventsFeed page resume', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it('replaces a feed that went silent while the page stayed open', async () => {
+    for (let i = 0; i < 8; i += 1) {
+      await vi.advanceTimersByTimeAsync(15_000);
+      sources[0].ping();
+    }
+    expect(sources).toHaveLength(1);
+
+    // The socket is half-open: no pings, no error.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sources).toHaveLength(2);
+    expect(sources[0].readyState).toBe(FakeEventSource.CLOSED);
+    sources[1].open();
+    expect(onResync).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an open feed across a short tab switch', async () => {

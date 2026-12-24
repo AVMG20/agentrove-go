@@ -10,6 +10,8 @@ services:
     build:
       context: .
     restart: unless-stopped
+    # Running turns are interrupted and saved on stop (internal/server/shutdown.go).
+    stop_grace_period: 30s
     user: root
     ports:
       - "${APP_PORT:-${BACKEND_PORT:-8080}}:8080"

@@ -1,6 +1,6 @@
 import { apiClient } from '@/lib/api';
 import { useStreamStore } from '@/store/streamStore';
-import { chatStorage } from '@/utils/storage';
+import { streamCursor } from '@/utils/streamCursor';
 import { logger } from '@/utils/logger';
 import { isOffline, subscribePageResume } from '@/utils/pageResume';
 
@@ -113,13 +113,8 @@ class StreamConnectionManager {
   }
 
   private buildCursors(chatIds: Set<string>): Record<string, number> {
-    // chatStorage is the freshest resume point; 0 means replay from start.
-    const cursors: Record<string, number> = {};
-    for (const chatId of chatIds) {
-      const stored = Number(chatStorage.getEventId(chatId) || 0);
-      cursors[chatId] = Number.isFinite(stored) && stored > 0 ? Math.floor(stored) : 0;
-    }
-    return cursors;
+    // 0 means replay from the start.
+    return Object.fromEntries([...chatIds].map((chatId) => [chatId, streamCursor.get(chatId)]));
   }
 
   private open(client: StreamApiClient): void {

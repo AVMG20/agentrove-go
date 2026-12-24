@@ -5,10 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"agentrove/internal/config"
 	"agentrove/internal/models"
+	"agentrove/internal/sandbox"
 )
 
 func TestParseFrontmatter(t *testing.T) {
@@ -291,5 +294,61 @@ func TestCreateDeleteAndScopes(t *testing.T) {
 	}
 	if err := user.Delete("claude", "missing", ScopeUser); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("delete missing: %v", err)
+	}
+}
+
+// settings.json and the plugin manifest are the box's too: links out of its
+// home are refused and a named pipe doesn't hang the request.
+func TestPluginManifestStaysInHome(t *testing.T) {
+	storage := t.TempDir()
+	cfg := &config.Config{StoragePath: storage}
+	ws := &models.Workspace{ID: "w", UserID: "u1", SandboxProvider: "docker", WorkspacePath: filepath.Join(storage, "ws")}
+	claude := ClaudeConfigDir(cfg, ws)
+	if err := os.MkdirAll(filepath.Join(claude, "plugins"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plugin := filepath.Join(claude, "plugins", "p")
+	writeSkill(t, filepath.Join(plugin, "skills"), "fromplugin", "x")
+	manifest := `{"plugins":{"p@m":[{"installPath":"` + sandbox.ContainerClaudeDir + `/plugins/p"}]}}`
+	if err := os.WriteFile(filepath.Join(claude, "plugins", "installed_plugins.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(claude, "settings.json")
+	enabled := []byte(`{"enabledPlugins":{"p@m":true}}`)
+	list := func() int {
+		done := make(chan int, 1)
+		go func() { done <- len(NewService(cfg, ws).List()) }()
+		select {
+		case n := <-done:
+			return n
+		case <-time.After(5 * time.Second):
+			t.Fatal("listing skills hangs")
+			return 0
+		}
+	}
+
+	if err := os.WriteFile(settings, enabled, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if n := list(); n != 1 {
+		t.Fatalf("listed %d skills, want the plugin's", n)
+	}
+	outside := filepath.Join(storage, "outside.json")
+	if err := os.WriteFile(outside, enabled, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(settings)
+	if err := os.Symlink(outside, settings); err != nil {
+		t.Fatal(err)
+	}
+	if n := list(); n != 0 {
+		t.Fatal("followed settings.json out of the user's home")
+	}
+	_ = os.Remove(settings)
+	if err := syscall.Mkfifo(settings, 0o644); err != nil {
+		t.Skip("no named pipes here:", err)
+	}
+	if n := list(); n != 0 {
+		t.Fatalf("listed %d skills", n)
 	}
 }

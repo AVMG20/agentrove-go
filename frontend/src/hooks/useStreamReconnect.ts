@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { logger } from '@/utils/logger';
 import { chatService } from '@/services/chatService';
-import { chatStorage } from '@/utils/storage';
 import { useStreamStore } from '@/store/streamStore';
 import { useElicitationStore } from '@/store/elicitationStore';
 import type { Message } from '@/types/chat.types';
@@ -91,14 +90,9 @@ export function useStreamReconnect({
         const existingMessage = messages.find((msg) => msg.id === targetMessageId);
         const messageExists = existingMessage != null;
 
-        // Replay from the message's own last_seq — stored cursors can be ahead and would skip events.
+        // Replay from the message's own last_seq — the tab's cursor can be ahead and would skip events.
         const snapshotSeq = Number(existingMessage?.last_seq);
         const replayAfterSeq = Number.isFinite(snapshotSeq) && snapshotSeq > 0 ? snapshotSeq : 0;
-        if (replayAfterSeq > 0) {
-          chatStorage.setEventId(chatId, String(replayAfterSeq));
-        } else {
-          chatStorage.removeEventId(chatId);
-        }
 
         // Placeholder so replay has a target when the message was created off-screen.
         if (!messageExists) {

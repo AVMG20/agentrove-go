@@ -1,7 +1,7 @@
 import { apiClient, StreamResponse } from '@/lib/api';
 import { ensureResponse, serviceCall, buildQueryString } from '@/services/base/BaseService';
 import { validateRequired, validateId } from '@/utils/validation';
-import { chatStorage } from '@/utils/storage';
+import { streamCursor } from '@/utils/streamCursor';
 import type {
   ChatBackgroundTasks,
   ChatRequest,
@@ -69,11 +69,7 @@ async function createCompletion(
       const payload = ensureResponse(taskResponse, 'Failed to start chat completion');
 
       // Seed multiplexed-feed cursor so events before (re)open can be replayed.
-      const storedSeq = normalizePositiveInt(chatStorage.getEventId(payload.chat_id));
-      const providedSeq = normalizePositiveInt(payload.last_seq);
-      if (providedSeq > storedSeq) {
-        chatStorage.setEventId(payload.chat_id, String(providedSeq));
-      }
+      streamCursor.advance(payload.chat_id, payload.last_seq ?? 0);
 
       return {
         messageId: payload.message_id,
@@ -250,14 +246,6 @@ async function getContextUsage(chatId: string): Promise<ContextUsage> {
     const response = await apiClient.get<ContextUsage>(`/chat/chats/${chatId}/context-usage`);
     return ensureResponse(response, 'Failed to fetch context usage');
   });
-}
-
-function normalizePositiveInt(value: unknown): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return 0;
-  }
-  return Math.floor(parsed);
 }
 
 async function createChatEventsSource(): Promise<EventSource> {

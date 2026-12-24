@@ -25,7 +25,7 @@ import type {
   CreateChatRequest,
   UpdateChatRequest,
 } from '@/types/chat.types';
-import type { PaginatedChats } from '@/types/api.types';
+import type { PaginatedChats, PaginatedMessages } from '@/types/api.types';
 import { logger } from '@/utils/logger';
 import { createMutation } from './createMutation';
 import { snapshotQueries, type CacheSnapshot } from './optimistic';
@@ -33,6 +33,7 @@ import { queryKeys } from './queryKeys';
 
 const CHATS_PER_PAGE = 25;
 const RECENT_CHATS_PER_PAGE = 100;
+const MESSAGES_PER_PAGE = 20;
 const GLOBAL_WORKSPACE_SENTINEL = 'all';
 
 // Global infinite chats: key[3]=GLOBAL_WORKSPACE_SENTINEL, key[4]=null (unpinned).
@@ -126,7 +127,10 @@ export const useSearchChatsQuery = (
   });
 };
 
-export const useInfiniteMessagesQuery = (chatId: string | undefined, limit: number = 20) => {
+export const useInfiniteMessagesQuery = (
+  chatId: string | undefined,
+  limit: number = MESSAGES_PER_PAGE,
+) => {
   return useInfiniteQuery({
     queryKey: queryKeys.messages(chatId),
     queryFn: async ({ pageParam }) => {
@@ -143,6 +147,40 @@ export const useInfiniteMessagesQuery = (chatId: string | undefined, limit: numb
     gcTime: 1000 * 60 * 10,
   });
 };
+
+// Reloads a chat's messages after a turn ended. Only the newest page can have
+// changed, but refetching an infinite query fetches every loaded page again, one
+// after the other: scrolled far back, that was a request per page after each turn.
+export async function refreshMessages(queryClient: QueryClient, chatId: string): Promise<void> {
+  const queryKey = queryKeys.messages(chatId);
+  const query = queryClient.getQueryCache().find<InfiniteData<PaginatedMessages>>({ queryKey });
+  if (!query?.isActive() || (query.state.data?.pages.length ?? 0) < 2) {
+    return queryClient.invalidateQueries({ queryKey });
+  }
+  try {
+    await queryClient.cancelQueries({ queryKey });
+    const latest = await chatService.getMessages(chatId, { limit: MESSAGES_PER_PAGE });
+    let merged = false;
+    queryClient.setQueryData<InfiniteData<PaginatedMessages>>(queryKey, (old) => {
+      const [first, ...rest] = old?.pages ?? [];
+      const oldest = latest.items[latest.items.length - 1];
+      const overlap = first?.items.findIndex((message) => message.id === oldest?.id) ?? -1;
+      if (!old || overlap === -1) return old;
+      merged = true;
+      // New messages push older ones past the page limit; keep those here, since
+      // the second page still starts after them.
+      const pushedOut = first.items.slice(overlap + 1);
+      return {
+        ...old,
+        pages: [{ ...first, items: [...latest.items, ...pushedOut] }, ...rest],
+      };
+    });
+    if (merged) return;
+  } catch (error) {
+    logger.error('Message refresh failed', 'refreshMessages', error);
+  }
+  return queryClient.invalidateQueries({ queryKey });
+}
 
 // Completed messages are immutable, so the full render never goes stale.
 export const useMessageRenderQuery = (messageId: string, enabled: boolean) => {

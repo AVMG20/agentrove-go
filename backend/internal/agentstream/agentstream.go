@@ -5,8 +5,10 @@ package agentstream
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 )
 
@@ -109,15 +111,32 @@ func (t Tool) Failed() Event {
 	return Event{Kind: "tool_failed", Payload: map[string]any{"tool": t.payload("failed")}}
 }
 
+// maxLine bounds one stdout line. Lines carry whole tool results (images as
+// base64), but the process runs in the box, which could also print without
+// ever ending the line. A var so tests can lower it.
+var maxLine = 64 << 20
+
 // ReadLines calls fn for every newline-terminated line of r (the last one
-// may lack the newline). Lines may be long (file contents in tool output).
+// may lack the newline). A line over maxLine is skipped.
 func ReadLines(r io.Reader, fn func([]byte)) {
 	br := bufio.NewReaderSize(r, 1<<20)
+	var line []byte
+	skip := false
 	for {
-		line, err := br.ReadBytes('\n')
+		part, err := br.ReadSlice('\n')
+		if !skip {
+			if line = append(line, part...); len(line) > maxLine {
+				slog.Warn("skipping an oversized line of agent output", "bytes", len(line))
+				line, skip = nil, true
+			}
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
 		if len(line) > 0 {
 			fn(line)
 		}
+		line, skip = nil, false
 		if err != nil {
 			return
 		}

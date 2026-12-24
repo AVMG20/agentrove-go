@@ -3,10 +3,12 @@ package artifact
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -311,5 +313,63 @@ func TestListSearchAndPages(t *testing.T) {
 	}
 	if rec := do(mux, "GET", "/api/v1/artifacts?limit=0", session, ``); rec.Code != 422 {
 		t.Fatalf("bad limit: %d", rec.Code)
+	}
+}
+
+// Agents send several edits of one page in the same step; none may be lost.
+func TestParallelEditsAllLand(t *testing.T) {
+	m, _ := setup(t)
+	ctx := context.Background()
+	const n = 8
+	html := ""
+	for i := range n {
+		html += fmt.Sprintf("<p>old-%d</p>", i)
+	}
+	a, err := m.svc.Create(ctx, owner, "Page", html, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := m.svc.Edit(ctx, a.ID, owner, []Edit{{Old: fmt.Sprintf("old-%d", i), New: fmt.Sprintf("new-%d", i)}}, nil); err != nil {
+				t.Errorf("edit %d: %v", i, err)
+			}
+		}()
+	}
+	wg.Wait()
+	got, err := m.svc.Get(ctx, a.ID, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got.HTML, "old-") || got.Version != n+1 {
+		t.Fatalf("version %d, html %s", got.Version, got.HTML)
+	}
+}
+
+func BenchmarkListArtifacts(b *testing.B) {
+	d, err := db.Open(b.TempDir() + "/t.db")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer d.Close()
+	now := db.Now()
+	if _, err := d.Exec(`INSERT INTO users (id, email, username, hashed_password, created_at, updated_at) VALUES (?, 'a@b.c', 'a', 'x', ?, ?)`, owner, now, now); err != nil {
+		b.Fatal(err)
+	}
+	s := &Service{DB: d}
+	page := strings.Repeat("<p>hello</p>", 40_000)
+	for i := range 60 {
+		if _, err := s.Create(context.Background(), owner, fmt.Sprint("Page ", i), page, nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := s.List(context.Background(), owner, ListOptions{Limit: 20}); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

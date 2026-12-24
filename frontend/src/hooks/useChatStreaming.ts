@@ -14,7 +14,7 @@ import type {
 import type { PermissionMode } from '@/store/chatSettingsStore';
 import type { StreamState } from '@/types/stream.types';
 import { cleanupExpiredPdfBlobs, storePdfBlobUrl } from '@/hooks/usePdfBlobCache';
-import { chatStorage } from '@/utils/storage';
+import { removeStoredStreamCursors } from '@/utils/storage';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useInputState } from '@/hooks/useInputState';
 import { useClipboard } from '@/hooks/useClipboard';
@@ -316,7 +316,7 @@ export function useChatStreaming({
 
   useMountEffect(() => {
     cleanupExpiredPdfBlobs();
-    chatStorage.pruneStaleEntries();
+    removeStoredStreamCursors();
     const interval = setInterval(cleanupExpiredPdfBlobs, 1000 * 60 * 30);
     return () => clearInterval(interval);
   });

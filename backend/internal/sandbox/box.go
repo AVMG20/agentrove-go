@@ -30,10 +30,9 @@ func (m *Manager) docker() (*DockerProvider, bool) {
 	return d, ok
 }
 
-// Box describes the user's box; refresh re-measures the home and projects
-// sizes instead of using the ones cached for a few minutes.
+// Box describes the user's box; refresh re-measures its sizes instead of using the ones cached for a few minutes.
 func (m *Manager) Box(ctx context.Context, userID string, refresh bool) BoxInfo {
-	info := m.box(ctx, userID)
+	info := m.box(ctx, userID, refresh)
 	if info.Available {
 		sz := m.userSizes(ctx, userID, refresh)
 		info.HomeBytes, info.ProjectsBytes = sz.home, sz.projects
@@ -48,7 +47,7 @@ func (m *Manager) Box(ctx context.Context, userID string, refresh bool) BoxInfo 
 	return info
 }
 
-func (m *Manager) box(ctx context.Context, userID string) BoxInfo {
+func (m *Manager) box(ctx context.Context, userID string, refresh bool) BoxInfo {
 	info := BoxInfo{State: "none", IdleTTLSeconds: int64(m.cfg.SandboxIdleTTL / time.Second)}
 	d, ok := m.docker()
 	if !ok {
@@ -70,7 +69,7 @@ func (m *Manager) box(ctx context.Context, userID string) BoxInfo {
 		info.IdleForSeconds = int64(time.Since(last) / time.Second)
 	}
 	m.mu.Unlock()
-	if n, ok := d.DiskUsage(ctx, id); ok {
+	if n, ok := m.layerBytes(ctx, d, userID, id, refresh); ok {
 		info.DiskBytes = &n
 	}
 	return info
@@ -112,6 +111,7 @@ func (m *Manager) stopBox(ctx context.Context, userID string, reset bool, then f
 	if m.OnStop != nil {
 		m.OnStop(id)
 	}
+	defer m.sizes.forgetLayer(id)
 	if !reset {
 		return d.Stop(ctx, id)
 	}

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -315,5 +316,45 @@ func TestSnapshotEventsCarryWhenTheyStarted(t *testing.T) {
 	}
 	if got := tr.render[1]["ts"]; got != int64(300) {
 		t.Fatalf("tool ts = %v, want 300", got)
+	}
+}
+
+// A task update changes the translator's own list only: a plan event already
+// buffered (or in the render) is encoded on the flush timer's goroutine, and a
+// map written meanwhile would crash the whole API.
+func TestPlanEventsDoNotShareTheTaskList(t *testing.T) {
+	m, d := newTestModule(t)
+	tr := newTestTurn(m)
+	msg := func(typ, body string) claude.Message {
+		return claude.Message{Type: typ, Message: json.RawMessage(body)}
+	}
+	run := func(cm claude.Message) {
+		evs, _ := tr.tr.Handle(cm)
+		for _, e := range evs {
+			tr.process(e)
+		}
+	}
+	run(msg("assistant", `{"content":[{"type":"tool_use","id":"t1","name":"TaskCreate","input":{"subject":"Build"}}]}`))
+	run(msg("user", `{"content":[{"type":"tool_result","tool_use_id":"t1","content":"Created task #1"}]}`))
+	stop := time.Now().Add(2 * flushInterval)
+	for i := 0; time.Now().Before(stop); i++ {
+		status := []string{"in_progress", "completed"}[i%2]
+		run(msg("assistant", `{"content":[{"type":"tool_use","id":"u","name":"TaskUpdate","input":{"taskId":"1","status":"`+status+`"}}]}`))
+		time.Sleep(5 * time.Millisecond)
+	}
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	tr.flushLocked()
+	tr.closeLocked()
+	var first string
+	if err := d.QueryRow(`SELECT json_extract(render_payload, '$.data.entries[0].status') FROM message_events WHERE message_id = ? ORDER BY seq LIMIT 1`, testMsg).Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	if first != "pending" {
+		t.Fatalf("first plan event says %q, want the status it was sent with", first)
+	}
+	entry := tr.render[0]["data"].(map[string]any)["entries"].([]map[string]any)[0]
+	if entry["status"] != "pending" {
+		t.Fatalf("render's first plan says %q", entry["status"])
 	}
 }

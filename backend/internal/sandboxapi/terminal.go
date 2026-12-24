@@ -356,7 +356,7 @@ func (s *termSession) inputLoop(p sandbox.PTY, in chan []byte, stop chan struct{
 			}
 			if _, err := p.Write(payload); err != nil {
 				slog.Debug("terminal input", "sandbox", s.sandboxID, "err", err)
-				s.close()
+				s.onExit(p)
 				return
 			}
 		}
