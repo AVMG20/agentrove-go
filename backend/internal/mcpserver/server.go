@@ -51,7 +51,9 @@ const Instructions = "An artifact is an HTML page published with create_artifact
 	"use the artifacts skill and publish an artifact instead of writing an .html file. Artifacts are private until " +
 	"the user makes them public, so publishing needs no confirmation. For a large page (a built game or app), write it " +
 	"to a file under /home/user and pass file_path to create_artifact or update_artifact instead of html: one call " +
-	"publishes it, whatever its size. Never split a page into chunks or append it piece by piece."
+	"publishes it, whatever its size. Never split a page into chunks or append it piece by piece. To tidy up existing " +
+	"artifacts, find them with list_artifacts, rename them with rename_artifact and remove them for good with " +
+	"delete_artifacts, when you have that tool."
 
 func New(a *app.App, au *automation.Service, ar *artifact.Service) *Module {
 	m := &Module{a: a, automations: au, artifacts: ar}
@@ -326,7 +328,7 @@ func (m *Module) visibleTools(c *caller) []*tool {
 
 func (m *Module) allowed(c *caller, t *tool) bool {
 	if t.artifact {
-		return m.a.Cfg.ArtifactsEnabled
+		return m.a.Cfg.ArtifactsEnabled && (c.fullAccess || !t.fullOnly)
 	}
 	return c.fullAccess && m.a.Cfg.MCPEnabled
 }

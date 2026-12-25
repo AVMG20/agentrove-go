@@ -14,7 +14,10 @@ type tool struct {
 	description string
 	schema      map[string]any
 	artifact    bool
-	handler     func(ctx context.Context, c *caller, args json.RawMessage) (any, error)
+	// fullOnly keeps an artifact tool from artifact-only agent tokens, which
+	// may publish and edit but not delete (as over HTTP).
+	fullOnly bool
+	handler  func(ctx context.Context, c *caller, args json.RawMessage) (any, error)
 }
 
 // Schema helpers.
@@ -240,10 +243,30 @@ func (m *Module) buildTools() []*tool {
 			handler: m.restoreArtifact,
 		},
 		{
+			name: "rename_artifact", artifact: true,
+			description: "Rename an artifact without touching its page.\n\n`title` is 1-255 characters. The link stays the same " +
+				"and the version increments. This is the title shown in Bitbox; a <title> or heading inside the page is changed " +
+				"with edit_artifact. Returns the artifact's id, title, url, version and visibility.",
+			schema:  object(props{"artifact_id": str(""), "title": str("1-255 characters")}, "artifact_id", "title"),
+			handler: m.renameArtifact,
+		},
+		{
+			name: "delete_artifacts", artifact: true, fullOnly: true,
+			description: "Delete artifacts permanently, with their versions and saved state; this can't be undone and their " +
+				"links stop working, also for people the user shared them with.\n\nUp to " + strconv.Itoa(maxDeleteArtifacts) +
+				" ids per call (see list_artifacts). Unless the user named the artifacts or asked for deletion outright, " +
+				"confirm the list with them first. Returns `deleted` (ids removed) and `not_found` (ids that don't exist or " +
+				"aren't yours).",
+			schema: object(props{
+				"artifact_ids": map[string]any{"type": "array", "minItems": 1, "maxItems": maxDeleteArtifacts, "items": map[string]any{"type": "string"}},
+			}, "artifact_ids"),
+			handler: m.deleteArtifacts,
+		},
+		{
 			name: "list_artifacts", artifact: true,
 			description: "List the user's artifacts, most recently updated first.\n\nWith this_chat, only those published from " +
 				"the current chat. Returns each artifact's id, title, url, is_public, version and updated_at. Use an id with " +
-				"get_artifact, edit_artifact or update_artifact.",
+				"get_artifact, edit_artifact, update_artifact, rename_artifact or delete_artifacts.",
 			schema:  object(props{"this_chat": map[string]any{"type": "boolean", "default": false}}),
 			handler: m.listArtifacts,
 		},

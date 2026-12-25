@@ -95,6 +95,7 @@ const DESCRIPTORS: Record<string, AgentRoveDescriptor> = {
     label: 'Update Artifact',
     summary: (i) => value(i, 'title') ?? labeled(i, 'artifact_id', 'artifact'),
   },
+  rename_artifact: { label: 'Rename Artifact', summary: (i) => value(i, 'title') },
   list_artifacts: { label: 'List Artifacts' },
   get_artifact: { label: 'Get Artifact', summary: (i) => labeled(i, 'artifact_id', 'artifact') },
 };

@@ -117,7 +117,7 @@ func TestDispatch(t *testing.T) {
 				for _, x := range out["result"].(map[string]any)["tools"].([]any) {
 					names = append(names, x.(map[string]any)["name"].(string))
 				}
-				if strings.Join(names, ",") != "create_artifact,update_artifact,edit_artifact,restore_artifact,list_artifacts,get_artifact,get_artifact_state,set_artifact_state" {
+				if strings.Join(names, ",") != "create_artifact,update_artifact,edit_artifact,restore_artifact,rename_artifact,list_artifacts,get_artifact,get_artifact_state,set_artifact_state" {
 					t.Fatalf("got %v", names)
 				}
 			}},
@@ -265,7 +265,7 @@ func TestHTTPAuth(t *testing.T) {
 	for _, tc := range []struct {
 		full bool
 		want int
-	}{{true, len(m.tools)}, {false, 8}} {
+	}{{true, len(m.tools)}, {false, 9}} {
 		cfg, err := ServerConfig(m.a, userID, tc.full)
 		if err != nil {
 			t.Fatal(err)
