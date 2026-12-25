@@ -398,6 +398,7 @@ var keptResultTools = map[string]bool{
 	"mcp__agentrove__update_artifact":  true,
 	"mcp__agentrove__edit_artifact":    true,
 	"mcp__agentrove__restore_artifact": true,
+	"mcp__agentrove__rename_artifact":  true,
 }
 
 // omitResults drops tool results from a finished turn's render: they dominate

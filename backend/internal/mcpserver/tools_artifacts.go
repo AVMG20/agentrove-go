@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"unicode/utf8"
 
 	"agentrove/internal/artifact"
+	"agentrove/internal/httpx"
 )
 
 // --- artifacts ---
@@ -103,6 +105,60 @@ func (m *Module) restoreArtifact(ctx context.Context, c *caller, args json.RawMe
 		return nil, err
 	}
 	return map[string]any{"artifact": m.artifactSummary(x)}, nil
+}
+
+func (m *Module) renameArtifact(ctx context.Context, c *caller, args json.RawMessage) (any, error) {
+	var a struct {
+		ArtifactID string `json:"artifact_id"`
+		Title      string `json:"title"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(a.Title)
+	x, err := m.artifacts.Update(ctx, a.ArtifactID, c.userID, &title, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"artifact": m.artifactSummary(x)}, nil
+}
+
+// maxDeleteArtifacts caps one delete_artifacts call, so a runaway agent can't
+// wipe everything in a single step.
+const maxDeleteArtifacts = 100
+
+func (m *Module) deleteArtifacts(ctx context.Context, c *caller, args json.RawMessage) (any, error) {
+	var a struct {
+		ArtifactIDs []string `json:"artifact_ids"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	if len(a.ArtifactIDs) == 0 {
+		return nil, errorf("artifact_ids must not be empty")
+	}
+	if len(a.ArtifactIDs) > maxDeleteArtifacts {
+		return nil, errorf("Delete at most %d artifacts per call.", maxDeleteArtifacts)
+	}
+	deleted, notFound := []string{}, []string{}
+	seen := map[string]bool{}
+	for _, id := range a.ArtifactIDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		err := m.artifacts.Delete(ctx, id, c.userID)
+		var he *httpx.Error
+		if errors.As(err, &he) && he.Status == http.StatusNotFound {
+			notFound = append(notFound, id)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		deleted = append(deleted, id)
+	}
+	return map[string]any{"deleted": deleted, "not_found": notFound}, nil
 }
 
 func (m *Module) listArtifacts(ctx context.Context, c *caller, args json.RawMessage) (any, error) {

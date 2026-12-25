@@ -44,6 +44,7 @@ export const ARTIFACT_TOOL_NAMES = new Set([
   'mcp__agentrove__update_artifact',
   'mcp__agentrove__edit_artifact',
   'mcp__agentrove__restore_artifact',
+  'mcp__agentrove__rename_artifact',
 ]);
 
 const lazyToolComponents = new Map<string, ToolComponent>();

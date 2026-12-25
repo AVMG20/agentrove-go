@@ -669,8 +669,10 @@ const browserPrompt = "<browser>A headless Chromium runs in this box; use the mc
 	"(page.touchscreen needs hasTouch, which an attached browser lacks); never Emulation.setEmitTouchEventsForMouse, " +
 	"which makes mouse input hang.</browser>\n"
 
+// delete_artifacts is left out on purpose: it can't be undone, so it asks
+// unless the permission mode allows everything.
 var artifactTools = []string{"mcp__agentrove__create_artifact", "mcp__agentrove__update_artifact",
-	"mcp__agentrove__edit_artifact", "mcp__agentrove__restore_artifact", "mcp__agentrove__get_artifact",
+	"mcp__agentrove__edit_artifact", "mcp__agentrove__restore_artifact", "mcp__agentrove__rename_artifact", "mcp__agentrove__get_artifact",
 	"mcp__agentrove__list_artifacts", "mcp__agentrove__get_artifact_state", "mcp__agentrove__set_artifact_state"}
 
 // boxPrompt covers what Claude can't discover itself about the user's box.
