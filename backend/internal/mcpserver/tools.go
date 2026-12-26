@@ -265,14 +265,16 @@ func (m *Module) buildTools() []*tool {
 		{
 			name: "get_artifact_state", artifact: true,
 			description: "Read the state an artifact's page saved with Kit.store: a JSON object of key to value.\n\nUse it " +
-				"to pick up what the user entered or checked off on the page (answers, selections, checklists).",
+				"to pick up what the user entered or checked off on the page (answers, selections, checklists). This is " +
+				"only the owner's state, kept on the server; other visitors' state stays in their own browser and can't be read.",
 			schema:  object(props{"artifact_id": str("")}, "artifact_id"),
 			handler: m.getArtifactState,
 		},
 		{
 			name: "set_artifact_state", artifact: true,
 			description: "Set one Kit.store key of an artifact's page; a null value deletes it.\n\nThe page sees the new " +
-				"value on its next load. Values are any JSON up to " + strconv.Itoa(artifact.MaxStateValue/1000) + " KB.",
+				"value on its next load. This changes only the owner's state, not what other visitors see. " +
+				"Values are any JSON up to " + strconv.Itoa(artifact.MaxStateValue/1000) + " KB.",
 			schema:  object(props{"artifact_id": str(""), "key": str(""), "value": map[string]any{}}, "artifact_id", "key", "value"),
 			handler: m.setArtifactState,
 		},
