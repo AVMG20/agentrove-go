@@ -33,6 +33,22 @@ export const isImageUrl = (url: string): boolean => {
   return imageExtensions.some((ext) => url.toLowerCase().endsWith(ext));
 };
 
+const IMAGE_MIME_TYPES: Record<string, string> = {
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+};
+
+// A data URL for an image file as the API sends it.
+export function imageDataUrl(content: string, path: string): string {
+  const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+  // SVG is text, every other format comes as base64.
+  if (extension === 'svg') return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`;
+  return `data:${IMAGE_MIME_TYPES[extension] ?? 'image/jpeg'};base64,${content}`;
+}
+
 export const detectFileType = (filename: string, mimeType?: string): UploadedFileType => {
   const lowerFilename = filename?.toLowerCase() || '';
   const lowerMimeType = mimeType?.toLowerCase() || '';

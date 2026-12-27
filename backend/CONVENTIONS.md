@@ -27,7 +27,9 @@ Scope changes vs Python:
 - **Idle containers stop** after `SANDBOX_IDLE_TTL_SECONDS` (default 1800).
   Every stop (idle or from the box panel) first empties the box's `/tmp`
   (`DockerProvider.Stop`), so build output left there doesn't pile up in the
-  container layer.
+  container layer. Only `/tmp/playwright-mcp` stays: chats show screenshots by
+  their path (`GET .../files/box`, which reads `/tmp` through the daemon, so
+  also while the box is stopped).
   Anything holding a container busy for a long time (terminal, agent turn)
   must hold `sandbox.Acquire()` / the release func from `Start`/`StartPTY`.
 

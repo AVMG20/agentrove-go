@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -37,6 +38,8 @@ const (
 	ContainerClaudeCLIDir = "/opt/agentrove/claude-cli"
 	ContainerAgyCLIDir    = "/opt/agentrove/agy-cli"
 	ContainerBloodDir     = "/opt/agentrove/blood-browser"
+	// ContainerBrowserFiles is where agentrove-browser-mcp keeps screenshots.
+	ContainerBrowserFiles = "/tmp/playwright-mcp"
 	ContainerUser         = "user"
 	ContainerUID          = 1000
 	TerminalType          = "xterm-256color"
@@ -124,6 +127,9 @@ type Provider interface {
 	Start(ctx context.Context, sandboxID string, req ExecRequest) (Process, error)
 	StartPTY(ctx context.Context, sandboxID string, req ExecRequest, rows, cols int) (PTY, error)
 	DiskUsage(ctx context.Context, sandboxID string) (int64, bool)
+	// OpenFile reads a regular file by its absolute path in the sandbox,
+	// running or not; anything else there is fs.ErrNotExist.
+	OpenFile(ctx context.Context, sandboxID, path string) (io.ReadCloser, error)
 	// State reports whether the sandbox exists and is running.
 	State(ctx context.Context, sandboxID string) (exists, running bool, err error)
 }
@@ -218,6 +224,15 @@ func (s *Sandbox) SandboxPath(hostPath string) (string, error) {
 		return s.Root, nil
 	}
 	return path.Join(s.Root, filepath.ToSlash(rel)), nil
+}
+
+// OpenFile reads a file outside the dirs the host shares with the sandbox (its
+// /tmp), without waking it.
+func (s *Sandbox) OpenFile(ctx context.Context, path string) (io.ReadCloser, error) {
+	if s.provider == nil {
+		return nil, fs.ErrNotExist
+	}
+	return s.provider.OpenFile(ctx, s.ID, path)
 }
 
 func (s *Sandbox) ensure(ctx context.Context) error {

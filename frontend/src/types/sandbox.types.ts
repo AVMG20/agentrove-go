@@ -16,6 +16,8 @@ export interface FileContent {
   is_binary: boolean;
   // Not valid UTF-8: content has replacement characters.
   lossy?: boolean;
+  // Changes with the content.
+  version?: string;
 }
 
 // `all` = uncommitted changes (worktree + index vs HEAD); shown as "Uncommitted".

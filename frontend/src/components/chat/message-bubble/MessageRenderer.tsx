@@ -7,6 +7,7 @@ import { groupSteps, stepsLabel, workedLabel } from './stepGroups';
 import { useMessageRenderQuery } from '@/hooks/queries/useChatQueries';
 import { buildSegments, segmentsEqual, type MessageSegment } from './segmentBuilder';
 import { AgentToolsContext } from '@/contexts/AgentToolsContext';
+import { showsBoxImage } from '@/utils/boxImages';
 import { ARTIFACT_TOOL_NAMES } from '@/components/chat/tools/registry';
 import { latestArtifactSegments } from '@/components/chat/tools/agentrove/artifactResult';
 import type { AssistantStreamEvent } from '@/types/chat.types';
@@ -109,16 +110,19 @@ export const MessageRenderer = memo(function MessageRenderer({
   // the full render on chat open.
   const rollUpTrace =
     traceSegments.length > 0 && (tailSegments.length > 0 || omittedToolResults !== undefined);
-  // Published artifacts stay visible below the collapsed trace.
-  const { rolledSegments, artifactSegments } = React.useMemo(() => {
-    if (!rollUpTrace) return { rolledSegments: traceSegments, artifactSegments: [] };
-    const isArtifact = (segment: MessageSegment) =>
-      segment.kind === 'tool' &&
-      segment.tool.status === 'completed' &&
-      ARTIFACT_TOOL_NAMES.has(segment.tool.name);
+  // Published artifacts, and texts that show a screenshot, stay visible below
+  // the collapsed trace.
+  const { rolledSegments, keptSegments } = React.useMemo(() => {
+    if (!rollUpTrace) return { rolledSegments: traceSegments, keptSegments: [] };
+    const isKept = (segment: MessageSegment) =>
+      segment.kind === 'text'
+        ? showsBoxImage(segment.text)
+        : segment.kind === 'tool' &&
+          segment.tool.status === 'completed' &&
+          ARTIFACT_TOOL_NAMES.has(segment.tool.name);
     return {
-      rolledSegments: traceSegments.filter((segment) => !isArtifact(segment)),
-      artifactSegments: latestArtifactSegments(traceSegments.filter(isArtifact)),
+      rolledSegments: traceSegments.filter((segment) => !isKept(segment)),
+      keptSegments: latestArtifactSegments(traceSegments.filter(isKept)),
     };
   }, [traceSegments, rollUpTrace]);
   // Without the rollup (live turns, steered turns), each run of tool calls and
@@ -146,7 +150,7 @@ export const MessageRenderer = memo(function MessageRenderer({
   ) : (
     rolledSegments.map(renderSegment)
   );
-  const tailNodes = [...artifactSegments, ...tailSegments].map(renderSegment);
+  const tailNodes = [...keptSegments, ...tailSegments].map(renderSegment);
 
   return (
     <AgentToolsContext value={agentTools}>

@@ -208,7 +208,12 @@ func readFrom(root *os.Root, rel string) ([]byte, error) {
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
 		return nil, errNotAFile
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxReadBytes+1))
+	return readCapped(f)
+}
+
+// readCapped reads all of r, at most maxReadBytes.
+func readCapped(r io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxReadBytes+1))
 	if err != nil {
 		return nil, err
 	}

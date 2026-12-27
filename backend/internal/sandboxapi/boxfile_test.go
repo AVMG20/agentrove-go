@@ -1,6 +1,7 @@
 package sandboxapi
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -37,26 +38,33 @@ func TestReadBoxFile(t *testing.T) {
 	}
 	sb := &sandbox.Sandbox{Kind: sandbox.KindDocker, Root: "/home/user/projects/proj", Home: "/home/user", WorkspacePath: ws}
 
-	fc, err := readBoxFile(sb, home, "/home/user/.gemini/brain/page.html")
+	ctx := context.Background()
+	fc, err := readBoxFile(ctx, sb, home, "/home/user/.gemini/brain/page.html")
 	if err != nil || fc.Content != "<p>hi</p>" || fc.Path != "/home/user/.gemini/brain/page.html" {
 		t.Fatalf("home file = %+v, %v", fc, err)
 	}
-	if fc, err := readBoxFile(sb, home, "/home/user/projects/proj/a.txt"); err != nil || fc.Content != "in project" {
+	if fc, err := readBoxFile(ctx, sb, home, "/home/user/projects/proj/a.txt"); err != nil || fc.Content != "in project" {
 		t.Fatalf("project file = %+v, %v", fc, err)
 	}
-	if _, err := readBoxFile(sb, home, "/home/user/.gemini/brain/leak"); err == nil {
+	if _, err := readBoxFile(ctx, sb, home, "/home/user/.gemini/brain/leak"); err == nil {
 		t.Fatal("followed a symlink out of HOME")
 	}
-	if _, err := readBoxFile(sb, home, "/etc/passwd"); !errors.Is(err, errOutsideHome) {
+	if _, err := readBoxFile(ctx, sb, home, "/etc/passwd"); !errors.Is(err, errOutsideHome) {
 		t.Fatalf("outside HOME: %v", err)
 	}
-	if _, err := readBoxFile(sb, home, "/home/user/../../etc/passwd"); !errors.Is(err, errOutsideHome) {
+	if _, err := readBoxFile(ctx, sb, home, "/home/user/../../etc/passwd"); !errors.Is(err, errOutsideHome) {
 		t.Fatalf("dot-dot: %v", err)
 	}
-	if _, err := readBoxFile(sb, home, "relative.txt"); !errors.Is(err, errNotAbsolute) {
+	if _, err := readBoxFile(ctx, sb, home, "relative.txt"); !errors.Is(err, errNotAbsolute) {
 		t.Fatalf("relative: %v", err)
 	}
-	if _, err := readBoxFile(sb, home, "/home/user/missing"); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := readBoxFile(ctx, sb, home, "/home/user/missing"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("missing: %v", err)
+	}
+	if _, err := readBoxFile(ctx, sb, home, "/tmp/gone.png"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing in /tmp: %v", err)
+	}
+	if _, err := readBoxFile(ctx, sb, home, "/tmp/../etc/passwd"); !errors.Is(err, errOutsideHome) {
+		t.Fatalf("dot-dot out of /tmp: %v", err)
 	}
 }

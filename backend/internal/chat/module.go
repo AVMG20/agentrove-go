@@ -685,7 +685,10 @@ var artifactTools = []string{"mcp__agentrove__create_artifact", "mcp__agentrove_
 
 // boxPrompt covers what Claude can't discover itself about the user's box.
 const boxPrompt = "\n<environment>Personal Ubuntu box with passwordless sudo (run `sudo apt-get update` before apt installs). " +
-	"HOME persists across projects and restarts; apt packages don't. The box stops when idle, ending background processes.</environment>\n"
+	"HOME persists across projects and restarts; apt packages don't. The box stops when idle, ending background processes " +
+	"and emptying /tmp (browser screenshots stay). To show the user a screenshot or other image, write its absolute path " +
+	"on a line of its own in your message: the chat shows the image there, to open full size. Save images you make " +
+	"yourself under HOME. Don't make an artifact to show an image.</environment>\n"
 
 var imageMIME = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
 

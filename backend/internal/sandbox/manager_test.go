@@ -2,6 +2,8 @@ package sandbox
 
 import (
 	"context"
+	"io"
+	"io/fs"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +24,9 @@ func (f *fakeProvider) Kind() string                                    { return
 func (f *fakeProvider) Create(context.Context, CreateOptions) error     { return nil }
 func (f *fakeProvider) Delete(_ context.Context, id string) error       { return nil }
 func (f *fakeProvider) DiskUsage(context.Context, string) (int64, bool) { return 0, false }
+func (f *fakeProvider) OpenFile(context.Context, string, string) (io.ReadCloser, error) {
+	return nil, fs.ErrNotExist
+}
 func (f *fakeProvider) EnsureRunning(_ context.Context, id string, _ CreateOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

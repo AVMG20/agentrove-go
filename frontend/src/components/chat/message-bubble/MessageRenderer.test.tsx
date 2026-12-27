@@ -151,6 +151,28 @@ describe('MessageRenderer streaming wiring', () => {
     expect(screen.getByText('the answer')).toBeTruthy();
   });
 
+  it('keeps texts that show a screenshot outside the collapsed trace', () => {
+    const events: AssistantStreamEvent[] = [
+      { type: 'assistant_text', text: 'Looking around.' },
+      { type: 'tool_started', tool: tool({ id: 't1' }) },
+      { type: 'tool_completed', tool: tool({ id: 't1', status: 'completed' }) },
+      { type: 'assistant_text', text: 'Before:\n\n/tmp/playwright-mcp/before.png' },
+      { type: 'tool_started', tool: tool({ id: 't2' }) },
+      { type: 'tool_completed', tool: tool({ id: 't2', status: 'completed' }) },
+      { type: 'assistant_text', text: 'the answer' },
+    ];
+    render(<MessageRenderer events={events} isStreaming={false} />, { wrapper });
+
+    const rollup = screen.getByTestId('rollup');
+    const rolled = within(rollup).getAllByTestId('segment');
+    expect(rolled.map((el) => el.getAttribute('data-id'))).toEqual([
+      'text-0',
+      'tool-t1',
+      'tool-t2',
+    ]);
+    expect(renderedOrder().slice(3)).toEqual(['text-1', 'text-2']);
+  });
+
   it('keeps published artifacts outside the collapsed trace, ahead of the answer', () => {
     const artifact = { id: 'a1', name: 'mcp__agentrove__create_artifact' };
     const events: AssistantStreamEvent[] = [

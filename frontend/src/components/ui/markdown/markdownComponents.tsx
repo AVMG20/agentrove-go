@@ -7,10 +7,12 @@ import { AttachmentViewer } from '../attachment-viewer/AttachmentViewer';
 import { Link } from '../primitives/Link/Link';
 import { FloatingTooltip } from '../FloatingTooltip/FloatingTooltip';
 import { isImageUrl } from '@/utils/fileTypes';
+import { boxImagePath } from '@/utils/boxImages';
 import { parseFileHref } from '@/utils/file';
 import { openChatFile, type ChatFiles } from '@/components/file-viewer/openChatFile';
 import { ChatContext } from '@/contexts/ChatContextDefinition';
 import { createImageAttachment } from './markdownParsing';
+import { BoxImage } from './BoxImage';
 import { CodeBlock } from './CodeBlock';
 import styles from './markdownComponents.module.scss';
 
@@ -27,7 +29,10 @@ interface CodeProps extends CommonProps {
 
 type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement>;
 
-type ImageProps = ImgHTMLAttributes<HTMLImageElement>;
+type ImageProps = ImgHTMLAttributes<HTMLImageElement> & {
+  // The text above names the image, so there is nothing to show without it.
+  'data-mentioned'?: string;
+};
 
 function openFileLink(href: string, chat: ChatFiles | null) {
   const file = parseFileHref(href);
@@ -81,6 +86,8 @@ export const MARKDOWN_COMPONENTS: Components = {
   p: ({ children, ...props }: CommonProps) => {
     if (typeof children === 'string' && isImageUrl(children.trim())) {
       const url = children.trim();
+      const path = boxImagePath(url);
+      if (path) return <BoxImage path={path} fallback={<p className={styles.p}>{url}</p>} />;
       return (
         <div className={styles['image-paragraph']}>
           <AttachmentViewer attachments={[createImageAttachment(url)]} large />
@@ -176,8 +183,10 @@ export const MARKDOWN_COMPONENTS: Components = {
     // useChatContext throws outside ChatProvider (file preview, landing, etc.).
     const chat = use(ChatContext);
 
+    const imagePath = href ? boxImagePath(href) : null;
+
     if (href && /^file:/i.test(href)) {
-      return (
+      const link = (
         <FloatingTooltip content={chat ? 'View file' : ''} inline>
           <Link
             {...props}
@@ -200,7 +209,10 @@ export const MARKDOWN_COMPONENTS: Components = {
           </Link>
         </FloatingTooltip>
       );
+      return imagePath ? <BoxImage path={imagePath} fallback={link} /> : link;
     }
+
+    if (imagePath) return <BoxImage path={imagePath} fallback={children} />;
 
     if (href && isImageUrl(href)) {
       return <AttachmentViewer attachments={[createImageAttachment(href)]} large />;
@@ -220,7 +232,12 @@ export const MARKDOWN_COMPONENTS: Components = {
     );
   },
 
-  img: ({ src, alt, ...props }: ImageProps) => {
+  img: ({ src, alt, 'data-mentioned': mentioned, ...props }: ImageProps) => {
+    const path = src ? boxImagePath(src) : null;
+    if (path) {
+      const name = <code className={styles['code-inline']}>{alt || path}</code>;
+      return <BoxImage path={path} fallback={mentioned === undefined ? name : null} />;
+    }
     if (src) {
       return <AttachmentViewer attachments={[createImageAttachment(src, alt)]} large />;
     }

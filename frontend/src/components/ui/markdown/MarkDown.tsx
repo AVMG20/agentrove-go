@@ -4,13 +4,23 @@ import { useMemo, memo } from 'react';
 import type { Options } from 'react-markdown';
 import clsx from 'clsx';
 import { MARKDOWN_COMPONENTS } from './markdownComponents';
-import { MATH_PATTERN, rehypeMentionPills, splitMarkdownBlocks } from './markdownParsing';
+import {
+  MATH_PATTERN,
+  rehypeBoxImages,
+  rehypeMentionPills,
+  splitMarkdownBlocks,
+} from './markdownParsing';
 import { useMathPlugins } from './mathPlugins';
 import styles from './MarkDown.module.scss';
 
 function markdownUrlTransform(url: string, key: string): string {
   const colon = url.indexOf(':');
-  if (key === 'href' && colon > 0 && url.slice(0, colon).toLowerCase() === 'file') return url;
+  if (
+    (key === 'href' || key === 'src') &&
+    colon > 0 &&
+    url.slice(0, colon).toLowerCase() === 'file'
+  )
+    return url;
   return defaultUrlTransform(url);
 }
 
@@ -69,7 +79,11 @@ export const MarkDown = memo(function MarkDown({
     [math],
   );
   const rehypePlugins = useMemo(
-    () => [...(highlightMentions ? [rehypeMentionPills] : []), ...(math ? [math.rehypeKatex] : [])],
+    () => [
+      rehypeBoxImages,
+      ...(highlightMentions ? [rehypeMentionPills] : []),
+      ...(math ? [math.rehypeKatex] : []),
+    ],
     [math, highlightMentions],
   );
 

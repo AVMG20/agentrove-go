@@ -195,14 +195,14 @@ func (m *Module) fileContent(w http.ResponseWriter, r *http.Request) error {
 
 // boxFileContent reads a file by its absolute path in the box (?path=), for
 // links agents write to files outside the project, such as their own plan
-// and scratch dirs under HOME. It is read-only.
+// and scratch dirs under HOME, and screenshots in /tmp. It is read-only.
 func (m *Module) boxFileContent(w http.ResponseWriter, r *http.Request) error {
 	_, sb, err := m.sandboxFor(r)
 	if err != nil {
 		return err
 	}
 	raw := r.URL.Query().Get("path")
-	fc, err := readBoxFile(sb, m.a.Cfg.AgentHomeDir(sb.UserID), raw)
+	fc, err := readBoxFile(r.Context(), sb, m.a.Cfg.AgentHomeDir(sb.UserID), raw)
 	switch {
 	case errors.Is(err, errNotAbsolute):
 		return httpx.BadRequest(err.Error())
@@ -218,13 +218,14 @@ func (m *Module) boxFileContent(w http.ResponseWriter, r *http.Request) error {
 
 var (
 	errNotAbsolute = errors.New("path must be absolute")
-	errOutsideHome = errors.New("only files in the box's home folder can be opened")
+	errOutsideHome = errors.New("only files in the box's home folder and /tmp can be opened")
 )
 
 // readBoxFile reads the box file at the absolute path p: from the project
 // when it is inside it, else from the box HOME on the host (agentHome),
-// through an os.Root so a symlink can't lead out of it.
-func readBoxFile(sb *sandbox.Sandbox, agentHome, p string) (FileContent, error) {
+// through an os.Root so a symlink can't lead out of it. /tmp is only in the
+// box, so its files come from there.
+func readBoxFile(ctx context.Context, sb *sandbox.Sandbox, agentHome, p string) (FileContent, error) {
 	clean := path.Clean(p)
 	if !path.IsAbs(clean) || strings.ContainsRune(clean, 0) {
 		return FileContent{}, errNotAbsolute
@@ -238,6 +239,12 @@ func readBoxFile(sb *sandbox.Sandbox, agentHome, p string) (FileContent, error) 
 		if root, err = os.OpenRoot(agentHome); err == nil {
 			data, err = readFrom(root, rel)
 			root.Close()
+		}
+	} else if strings.HasPrefix(clean, "/tmp/") {
+		var f io.ReadCloser
+		if f, err = sb.OpenFile(ctx, clean); err == nil {
+			data, err = readCapped(f)
+			f.Close()
 		}
 	} else {
 		err = errOutsideHome

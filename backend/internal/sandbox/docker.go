@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -307,7 +308,9 @@ const tmpClearTimeout = 15 * time.Second
 
 // Stop empties the box's /tmp, as a reboot would, then stops it. /tmp is
 // in the container's own layer, so build output agents leave there (Rust
-// targets, clones) would otherwise hold the disk until the box is reset.
+// targets, clones) would otherwise hold the disk until the box is reset. The
+// browser's screenshots stay, since chats show them by path; the browser proxy
+// bounds that dir itself.
 func (d *DockerProvider) Stop(ctx context.Context, sandboxID string) error {
 	d.clearTmp(ctx, sandboxID)
 	timeout := 10
@@ -318,14 +321,15 @@ func (d *DockerProvider) Stop(ctx context.Context, sandboxID string) error {
 	return nil
 }
 
-// clearTmp deletes everything in a running box's /tmp, best effort.
+// clearTmp empties a running box's /tmp, best effort.
 func (d *DockerProvider) clearTmp(ctx context.Context, sandboxID string) {
 	if _, running, err := d.State(ctx, sandboxID); err != nil || !running {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, tmpClearTimeout)
 	defer cancel()
-	res, err := d.Exec(ctx, sandboxID, ExecRequest{Root: true, Cmd: []string{"find", "/tmp", "-xdev", "-mindepth", "1", "-delete"}})
+	res, err := d.Exec(ctx, sandboxID, ExecRequest{Root: true, Cmd: []string{"find", "/tmp", "-xdev", "-mindepth", "1",
+		"-not", "-path", ContainerBrowserFiles, "-not", "-path", ContainerBrowserFiles + "/*", "-delete"}})
 	if err != nil || res.ExitCode != 0 {
 		stderr := res.Stderr
 		if len(stderr) > 300 {
@@ -333,6 +337,27 @@ func (d *DockerProvider) clearTmp(ctx context.Context, sandboxID string) {
 		}
 		slog.Warn("clear box /tmp", "sandbox", sandboxID, "err", err, "exit", res.ExitCode, "stderr", stderr)
 	}
+}
+
+// OpenFile reads the file through the daemon's archive endpoint, which also
+// works on a stopped container and resolves symlinks inside it.
+func (d *DockerProvider) OpenFile(ctx context.Context, sandboxID, path string) (io.ReadCloser, error) {
+	rc, _, err := d.cli.CopyFromContainer(ctx, containerName(sandboxID), path)
+	if errdefs.IsNotFound(err) {
+		return nil, fs.ErrNotExist
+	}
+	if err != nil {
+		return nil, err
+	}
+	tr := tar.NewReader(rc)
+	if h, err := tr.Next(); err != nil || h.Typeflag != tar.TypeReg {
+		rc.Close()
+		return nil, errors.Join(fs.ErrNotExist, err)
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{tr, rc}, nil
 }
 
 // instance identifies this API instance's containers.

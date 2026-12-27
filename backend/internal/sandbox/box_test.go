@@ -1,8 +1,13 @@
 package sandbox
 
 import (
+	"archive/tar"
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -78,5 +83,46 @@ func TestBoxSizesCutShortAreNotCached(t *testing.T) {
 	info := m.Box(context.Background(), "u1", false)
 	if info.HomeBytes == nil || info.ProjectsBytes == nil || info.DiskBytes == nil {
 		t.Fatalf("a poll the client abandoned hides the sizes from the next one: %+v", info)
+	}
+}
+
+// Files in the box's /tmp are read through the daemon: regular files only.
+func TestDockerOpenFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := &tar.Header{Name: "f", Mode: 0o644, Typeflag: tar.TypeReg, Size: 3}
+		switch r.URL.Query().Get("path") {
+		case "/tmp/shot.png":
+		case "/tmp/link.png":
+			h = &tar.Header{Name: "f", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString([]byte(`{"name":"f"}`)))
+		tw := tar.NewWriter(w)
+		_ = tw.WriteHeader(h)
+		if h.Size > 0 {
+			_, _ = tw.Write([]byte("png"))
+		}
+		_ = tw.Close()
+	}))
+	defer srv.Close()
+	cli, err := client.NewClientWithOpts(client.WithHost("tcp://" + srv.Listener.Addr().String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &DockerProvider{cli: cli}
+	f, err := d.OpenFile(context.Background(), "u1", "/tmp/shot.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if b, err := io.ReadAll(f); err != nil || string(b) != "png" {
+		t.Fatalf("read %q, %v", b, err)
+	}
+	for _, p := range []string{"/tmp/link.png", "/tmp/gone.png"} {
+		if _, err := d.OpenFile(context.Background(), "u1", p); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s: %v", p, err)
+		}
 	}
 }
