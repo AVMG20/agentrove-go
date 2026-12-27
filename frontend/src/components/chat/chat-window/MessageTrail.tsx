@@ -64,8 +64,9 @@ export const MessageTrail = memo(function MessageTrail({
     // Compact by the pane's actual left gutter, not a viewport breakpoint — open
     // sidebars narrow the pane until the message column reaches the edge; the
     // slimmer rail fits within the column's edge padding without covering text.
-    const resizeObserver = new ResizeObserver(() => {
-      setIsCompact((scroller.clientWidth - MESSAGE_COLUMN_MAX_PX) / 2 < MIN_GUTTER_PX);
+    const resizeObserver = new ResizeObserver(([entry]) => {
+      // Without the padding that keeps the messages clear of the session panel.
+      setIsCompact((entry.contentRect.width - MESSAGE_COLUMN_MAX_PX) / 2 < MIN_GUTTER_PX);
     });
     resizeObserver.observe(scroller);
 

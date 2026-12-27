@@ -4,11 +4,12 @@
 
 // A card floating beside the conversation, as tall as what's in it.
 .panel {
+  position: absolute;
+  top: 0;
+  right: 0;
   display: flex;
   width: 18rem;
   max-height: calc(100% - var(--space-4));
-  flex-shrink: 0;
-  align-self: flex-start;
   flex-direction: column;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -19,9 +20,9 @@
 
   // In the phone's bottom sheet, which is the card.
   @include responsive.media('mobile') {
+    position: static;
     width: auto;
     max-height: none;
-    align-self: stretch;
     margin: 0;
     border: 0;
     background-color: transparent;

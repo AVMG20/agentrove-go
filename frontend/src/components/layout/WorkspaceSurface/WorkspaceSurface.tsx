@@ -1,4 +1,5 @@
 import { Suspense, useEffect, type ReactNode } from 'react';
+import clsx from 'clsx';
 import { CommandMenu } from '@/components/ui/command-menu/CommandMenu';
 import { SessionSheet } from '@/components/chat/session-panel/SessionSheet';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -36,11 +37,12 @@ export function WorkspaceSurface({ chatId, chat, sessionPanel, children }: Works
   const createPRDialogOpen = useUIStore((s) => s.createPRDialogOpen);
   const createBranchDialogOpen = useUIStore((s) => s.createBranchDialogOpen);
   const isMobile = useIsMobile();
+  const showPanel = sessionPanelOpen && !isMobile;
   // The surface remounts per chat; don't carry an open sheet into the next one.
   useEffect(() => () => useUIStore.getState().setSessionSheetOpen(false), []);
 
   return (
-    <div className={styles.root}>
+    <div className={clsx(styles.root, showPanel && styles['root--with-panel'])}>
       <div className={styles.surface}>
         <WorkspaceViews
           chatId={chatId}
@@ -51,7 +53,7 @@ export function WorkspaceSurface({ chatId, chat, sessionPanel, children }: Works
           {children}
         </WorkspaceViews>
       </div>
-      {sessionPanelOpen && !isMobile && sessionPanel}
+      {showPanel && sessionPanel}
       {isMobile && sessionPanel && (
         <SessionSheet
           isOpen={sessionSheetOpen}

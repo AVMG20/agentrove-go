@@ -11,4 +11,14 @@
   position: relative;
   display: flex;
   height: 100%;
+
+  // The panel floats over the surface, which keeps this much free for it. The
+  // conversation scrolls on underneath (ConversationLayout).
+  &--with-panel {
+    --session-panel-inset: calc(18rem + var(--space-3));
+
+    .surface {
+      padding-right: var(--session-panel-inset);
+    }
+  }
 }

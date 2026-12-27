@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from 'react';
+import { useAutoHideScrollbar } from '@/hooks/useAutoHideScrollbar';
 import { ScrollButton } from './ScrollButton';
 import styles from './ConversationLayout.module.scss';
 
@@ -39,8 +40,9 @@ interface ConversationScrollerProps {
 }
 
 export function ConversationScroller({ ref, children }: ConversationScrollerProps) {
+  const scrollbar = useAutoHideScrollbar<HTMLDivElement>();
   return (
-    <div ref={ref} className={styles.scroller}>
+    <div ref={ref} className={styles.scroller} {...scrollbar}>
       <div className={styles.content}>{children}</div>
     </div>
   );

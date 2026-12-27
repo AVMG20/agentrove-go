@@ -11,15 +11,49 @@
 
 .viewport {
   position: relative;
+  min-height: 0;
   flex: 1;
-  overflow: hidden;
+  // Not across: the scroller reaches out under the session panel.
+  overflow-y: clip;
+
+  // Desktop: messages fade out under the header, as they do above the composer.
+  @include responsive.media('desktop') {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto;
+      height: var(--space-6);
+      background: linear-gradient(to bottom, var(--theme-surface), transparent);
+      pointer-events: none;
+    }
+  }
 }
 
+// Runs on under the session panel, so its scrollbar sits at the window's edge
+// and not between the conversation and the panel. The gutter on both sides keeps
+// the messages in line with the composer.
 .scroller {
+  width: calc(100% + var(--session-panel-inset, 0px));
   height: 100%;
+  padding-right: var(--session-panel-inset, 0px);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: transparent transparent;
+
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+  }
+
+  // Set while the reader scrolls or points at the edge (useAutoHideScrollbar).
+  &[data-scrollbar-visible] {
+    scrollbar-color: var(--theme-border-secondary) transparent;
+
+    &::-webkit-scrollbar-thumb {
+      background-color: var(--theme-border-secondary);
+    }
+  }
 }
 
 // Positioning context for the selection-actions layer anchored to message content.
