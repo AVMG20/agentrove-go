@@ -68,7 +68,7 @@ export function PlanUsage({ profileId }: { profileId: string }) {
         <span className={styles.caption}>{isWeek ? 'left this week' : 'left'}</span>
         {resetLabel && <span className={styles.reset}>resets in {resetLabel}</span>}
       </div>
-      {/* Reads like a tank: what's left on the left, eaten into from the right. */}
+      {/* Fills up from the left with what's used; what's left stays on the right. */}
       <div
         className={styles.bar}
         role="meter"
@@ -77,19 +77,17 @@ export function PlanUsage({ profileId }: { profileId: string }) {
         aria-valuemax={100}
         aria-valuenow={left}
       >
-        <span className={clsx(styles.rest, styles[`rest--${tone}`])} />
         {sharers.length > 0
-          ? [...sharers]
-              .reverse()
-              .map((person) => (
-                <span
-                  key={person.name}
-                  className={clsx(styles.segment, colorClass(person.color))}
-                  style={{ width: `${Math.min(100, person.used)}%` }}
-                  title={`${person.name} used ${formatPercent(person.used)}`}
-                />
-              ))
+          ? sharers.map((person) => (
+              <span
+                key={person.name}
+                className={clsx(styles.segment, colorClass(person.color))}
+                style={{ width: `${Math.min(100, person.used)}%` }}
+                title={`${person.name} used ${formatPercent(person.used)}`}
+              />
+            ))
           : used > 0 && <span className={styles.segment} style={{ width: `${used}%` }} />}
+        <span className={clsx(styles.rest, styles[`rest--${tone}`])} />
       </div>
       {sharers.length > 0 && (
         <ul className={styles.people} aria-label="Used by">
