@@ -9,18 +9,18 @@ import type { Chat, Message } from '@/types/chat.types';
 import { queryKeys } from './queryKeys';
 import {
   refreshMessages,
-  useArchiveChatMutation,
+  useSettleChatMutation,
   useInfiniteMessagesQuery,
   usePinChatMutation,
 } from './useChatQueries';
 
-const { setChatArchived, pinChat, getMessages } = vi.hoisted(() => ({
+const { setChatSettled, pinChat, getMessages } = vi.hoisted(() => ({
   getMessages: vi.fn(),
-  setChatArchived: vi.fn<(chatId: string, archived: boolean) => Promise<Chat>>(),
+  setChatSettled: vi.fn<(chatId: string, settled: boolean) => Promise<Chat>>(),
   pinChat: vi.fn<(chatId: string) => Promise<Chat>>(),
 }));
 vi.mock('@/services/chatService', () => ({
-  chatService: { setChatArchived, pinChat, unpinChat: vi.fn(), getMessages },
+  chatService: { setChatSettled, pinChat, unpinChat: vi.fn(), getMessages },
 }));
 
 function deferred<T>() {
@@ -47,7 +47,7 @@ function chat(id: string, overrides: Partial<Chat> = {}): Chat {
     created_at: ago(100),
     updated_at: ago(1),
     pinned_at: null,
-    archived_at: null,
+    settled_at: null,
     worktree_cwd: null,
     session_agent_kind: null,
     unread: false,
@@ -71,7 +71,6 @@ const PINNED = [queryKeys.chats, 'infinite', 25, 'all', true];
 const RECENTS = [queryKeys.chats, 'infinite', 25, 'all', false];
 const WS1 = [queryKeys.chats, 'infinite', 25, 'ws1', false];
 const WS2 = [queryKeys.chats, 'infinite', 25, 'ws2', false];
-const ARCHIVED = [queryKeys.chats, 'infinite', 'archived'];
 
 const ids = (client: QueryClient, key: unknown[]) =>
   client
@@ -84,152 +83,103 @@ function setup() {
   const c1 = chat('c1', { updated_at: ago(1) });
   const c2 = chat('c2', { updated_at: ago(2) });
   const c3 = chat('c3', { workspace_id: 'ws2', updated_at: ago(3) });
-  const old = chat('old', { archived_at: ago(10), updated_at: ago(10) });
   client.setQueryData(PINNED, pages([pinned]));
   client.setQueryData(RECENTS, pages([c1, c2, c3]));
   client.setQueryData(WS1, pages([c1, c2]));
   client.setQueryData(WS2, pages([c3]));
-  client.setQueryData(ARCHIVED, pages([old]));
   client.setQueryData(queryKeys.chat('c1'), c1);
   client.setQueryData(queryKeys.chatsRecent, pages([c1, c2, c3]).pages[0]);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const archive = renderHook(() => useArchiveChatMutation(), { wrapper }).result;
+  const settle = renderHook(() => useSettleChatMutation(), { wrapper }).result;
   const pin = renderHook(() => usePinChatMutation(), { wrapper }).result;
-  return { client, archive, pin, c1, old };
+  return { client, settle, pin, c1 };
 }
 
 const flush = () => act(async () => {});
 
 beforeEach(() => {
-  setChatArchived.mockReset();
+  setChatSettled.mockReset();
   pinChat.mockReset();
 });
 afterEach(cleanup);
 
-describe('useArchiveChatMutation', () => {
-  it('moves the chat to the archived list before the request resolves', async () => {
-    const { client, archive, c1 } = setup();
+describe('useSettleChatMutation', () => {
+  const settledAt = (client: QueryClient, id: string) =>
+    client
+      .getQueryData<InfiniteData<PaginatedChats>>(RECENTS)
+      ?.pages[0].items.find((item) => item.id === id)?.settled_at;
+
+  it('settles in place before the request resolves', async () => {
+    const { client, settle, c1 } = setup();
     const request = deferred<Chat>();
-    setChatArchived.mockReturnValue(request.promise);
+    setChatSettled.mockReturnValue(request.promise);
 
     let done: Promise<Chat> | undefined;
     act(() => {
-      done = archive.current.mutateAsync({ chatId: 'c1', archived: true });
+      done = settle.current.mutateAsync({ chatId: 'c2', settled: true });
     });
     await flush();
 
-    expect(ids(client, RECENTS)).toEqual(['c2', 'c3']);
-    expect(ids(client, WS1)).toEqual(['c2']);
-    expect(ids(client, WS2)).toEqual(['c3']);
-    expect(ids(client, PINNED)).toEqual(['pinned']);
-    expect(ids(client, ARCHIVED)).toEqual(['c1', 'old']);
-    expect(client.getQueryData<Chat>(queryKeys.chat('c1'))?.archived_at).toBeTruthy();
-    expect(
-      client.getQueryData<PaginatedChats>(queryKeys.chatsRecent)?.items.map((item) => item.id),
-    ).toEqual(['c2', 'c3']);
+    // No activity: it keeps its place by age.
+    expect(ids(client, RECENTS)).toEqual(['c1', 'c2', 'c3']);
+    expect(settledAt(client, 'c2')).toBeTruthy();
+    expect(client.getQueryState(RECENTS)?.isInvalidated).toBe(false);
 
-    const server = { ...c1, archived_at: new Date().toISOString() };
-    request.resolve(server);
+    request.resolve({ ...c1, id: 'c2', settled_at: new Date().toISOString() });
     await act(async () => {
       await done;
     });
-    expect(client.getQueryData(queryKeys.chat('c1'))).toEqual(server);
-    // Settled: the lists refetch from the server.
     expect(client.getQueryState(RECENTS)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(ARCHIVED)?.isInvalidated).toBe(true);
   });
 
-  it('puts everything back when the request fails', async () => {
-    const { client, archive } = setup();
-    const before = {
-      recents: client.getQueryData(RECENTS),
-      ws1: client.getQueryData(WS1),
-      archived: client.getQueryData(ARCHIVED),
-      detail: client.getQueryData(queryKeys.chat('c1')),
-      mentions: client.getQueryData(queryKeys.chatsRecent),
-    };
-    const request = deferred<Chat>();
-    setChatArchived.mockReturnValue(request.promise);
+  it('puts everything back when it fails', async () => {
+    const { client, settle } = setup();
+    const before = client.getQueryData(RECENTS);
+    setChatSettled.mockRejectedValue(new Error('nope'));
 
-    let done: Promise<unknown> | undefined;
-    act(() => {
-      done = archive.current
-        .mutateAsync({ chatId: 'c1', archived: true })
-        .catch((error: unknown) => error);
-    });
-    await flush();
-    expect(ids(client, RECENTS)).toEqual(['c2', 'c3']);
-
-    request.reject(new Error('offline'));
     let error: unknown;
     await act(async () => {
-      error = await done;
+      error = await settle.current
+        .mutateAsync({ chatId: 'c1', settled: true })
+        .catch((e: unknown) => e);
     });
     expect(error).toBeInstanceOf(Error);
-    expect(client.getQueryData(RECENTS)).toEqual(before.recents);
-    expect(client.getQueryData(WS1)).toEqual(before.ws1);
-    expect(client.getQueryData(ARCHIVED)).toEqual(before.archived);
-    expect(client.getQueryData(queryKeys.chat('c1'))).toEqual(before.detail);
-    expect(client.getQueryData(queryKeys.chatsRecent)).toEqual(before.mentions);
+    expect(client.getQueryData(RECENTS)).toEqual(before);
   });
 
-  it('restores into the lists that hold it, at the top since the server bumps it', async () => {
-    const { client, archive, old } = setup();
-    setChatArchived.mockReturnValue(new Promise(() => {}));
-
-    act(() => {
-      void archive.current.mutateAsync({ chatId: 'old', archived: false });
-    });
-    await flush();
-
-    expect(ids(client, ARCHIVED)).toEqual([]);
-    expect(ids(client, RECENTS)).toEqual(['old', 'c1', 'c2', 'c3']);
-    expect(ids(client, WS1)).toEqual(['old', 'c1', 'c2']);
-    expect(ids(client, WS2)).toEqual(['c3']);
-    expect(ids(client, PINNED)).toEqual(['pinned']);
-    const restored = client
-      .getQueryData<InfiniteData<PaginatedChats>>(RECENTS)
-      ?.pages[0].items.find((item) => item.id === old.id);
-    expect(restored?.archived_at).toBeNull();
-  });
-
-  it('sends an Undo only after the archive it undoes, and keeps the Undo on screen', async () => {
-    const { client, archive, c1 } = setup();
-    const archiving = deferred<Chat>();
+  it('brings a thread back to the top, after the settling it undoes', async () => {
+    const { client, settle, c1 } = setup();
+    const settling = deferred<Chat>();
     const restoring = deferred<Chat>();
-    setChatArchived.mockReturnValueOnce(archiving.promise).mockReturnValueOnce(restoring.promise);
+    setChatSettled.mockReturnValueOnce(settling.promise).mockReturnValueOnce(restoring.promise);
 
     let first: Promise<Chat> | undefined;
     let second: Promise<Chat> | undefined;
     act(() => {
-      first = archive.current.mutateAsync({ chatId: 'c1', archived: true });
+      first = settle.current.mutateAsync({ chatId: 'c3', settled: true });
     });
     await flush();
     act(() => {
-      second = archive.current.mutateAsync({ chatId: 'c1', archived: false });
+      second = settle.current.mutateAsync({ chatId: 'c3', settled: false });
     });
     await flush();
+    expect(ids(client, RECENTS)).toEqual(['c3', 'c1', 'c2']);
+    expect(setChatSettled).toHaveBeenCalledTimes(1);
 
-    expect(ids(client, RECENTS)).toEqual(['c1', 'c2', 'c3']);
-    expect(ids(client, ARCHIVED)).toEqual(['old']);
-    expect(setChatArchived).toHaveBeenCalledTimes(1);
-
-    // The archive's response is stale by now: it must not re-archive the chat.
-    archiving.resolve({ ...c1, archived_at: new Date().toISOString() });
+    // The first response is stale by now: it must not settle the chat again.
+    settling.resolve({ ...c1, id: 'c3', settled_at: new Date().toISOString() });
     await act(async () => {
       await first;
     });
-    expect(client.getQueryData<Chat>(queryKeys.chat('c1'))?.archived_at).toBeNull();
-    expect(client.getQueryState(RECENTS)?.isInvalidated).toBe(false);
-    expect(setChatArchived).toHaveBeenLastCalledWith('c1', false);
+    expect(settledAt(client, 'c3')).toBeNull();
 
-    restoring.resolve({ ...c1, archived_at: null });
+    restoring.resolve({ ...c1, id: 'c3', settled_at: null });
     await act(async () => {
       await second;
     });
-    expect(client.getQueryState(RECENTS)?.isInvalidated).toBe(true);
+    expect(setChatSettled).toHaveBeenLastCalledWith('c3', false);
   });
 });
 

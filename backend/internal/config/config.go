@@ -88,6 +88,10 @@ type Config struct {
 	// after BrowserIdleTTL without a CDP client (agent or viewer).
 	BrowserEnabled bool
 	BrowserIdleTTL time.Duration
+	// BrowserEngine is what the box browser runs on: BrowserEngineBlood
+	// (kept on its newest release, internal/bloodbrowser; Chromium steps in
+	// when it doesn't start) or BrowserEngineChromium.
+	BrowserEngine string
 
 	ClaudeBinary string
 	// ClaudeAutoUpdate keeps a server-managed copy of the newest Claude CLI
@@ -140,19 +144,24 @@ func Load() (*Config, error) {
 		DockerHost:             env("DOCKER_HOST", ""),
 		DockerMemLimit:         env("DOCKER_MEM_LIMIT", "8g"),
 		DockerCPUPeriod:        int64(envInt("DOCKER_CPU_PERIOD", 100000)),
-		DockerCPUQuota:         int64(envInt("DOCKER_CPU_QUOTA", 200000)),
+		DockerCPUQuota:         int64(envInt("DOCKER_CPU_QUOTA", -1)),
 		DockerPidsLimit:        int64(envInt("DOCKER_PIDS_LIMIT", 512)),
 		DockerNodeMaxOldMB:     envInt("DOCKER_NODE_MAX_OLD_SPACE_MB", 8192),
 		ChatProcessIdleTTL:     time.Duration(envInt("CHAT_PROCESS_IDLE_TTL_SECONDS", 600)) * time.Second,
 		SandboxIdleTTL:         time.Duration(envInt("SANDBOX_IDLE_TTL_SECONDS", 1800)) * time.Second,
 		BrowserEnabled:         envBool("SANDBOX_BROWSER_ENABLED", true),
 		BrowserIdleTTL:         time.Duration(envInt("SANDBOX_BROWSER_IDLE_SECONDS", 600)) * time.Second,
+		BrowserEngine:          env("SANDBOX_BROWSER_ENGINE", BrowserEngineBlood),
 		ClaudeBinary:           env("CLAUDE_BINARY", "claude"),
 		ClaudeAutoUpdate:       envBool("CLAUDE_AUTO_UPDATE", true),
 		ClaudeUpdateInterval:   time.Duration(max(envInt("CLAUDE_UPDATE_INTERVAL_SECONDS", 3600), 60)) * time.Second,
 		AgyAutoUpdate:          envBool("AGY_AUTO_UPDATE", true),
 		AgyUpdateInterval:      time.Duration(max(envInt("AGY_UPDATE_INTERVAL_SECONDS", 3600), 60)) * time.Second,
 		LogLevel:               env("LOG_LEVEL", "INFO"),
+	}
+
+	if c.BrowserEngine != BrowserEngineBlood && c.BrowserEngine != BrowserEngineChromium {
+		return nil, fmt.Errorf("SANDBOX_BROWSER_ENGINE must be %s or %s", BrowserEngineBlood, BrowserEngineChromium)
 	}
 
 	c.SandboxPerUserNetworks = envBool("SANDBOX_PER_USER_NETWORKS", true)
@@ -200,6 +209,18 @@ func (c *Config) AgentHomeDir(userID string) string {
 // read-only into every box.
 func (c *Config) ClaudeCLIDir() string {
 	return filepath.Join(c.StoragePath, "claude-cli")
+}
+
+// Engines of the box browser (Config.BrowserEngine).
+const (
+	BrowserEngineBlood    = "blood"
+	BrowserEngineChromium = "chromium"
+)
+
+// BloodBrowserDir holds the server-managed Blood Browser releases, mounted
+// read-only into every box (internal/bloodbrowser).
+func (c *Config) BloodBrowserDir() string {
+	return filepath.Join(c.StoragePath, "blood-browser")
 }
 
 // AgyCLIDir holds the server-managed Antigravity CLI releases, mounted

@@ -62,7 +62,9 @@ export function useChatScroll({
 
   const handleScroll = useCallback(() => {
     const container = scrollerRef.current;
-    if (!container) return;
+    // Hidden behind another view it measures 0, which would read as "at the
+    // bottom" and lose the reader's place.
+    if (!container || container.clientHeight === 0) return;
 
     const { scrollTop, scrollHeight, clientHeight } = container;
     const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
@@ -205,6 +207,7 @@ export function useChatScroll({
         const content = node.firstElementChild;
         if (content) {
           const observer = new ResizeObserver(() => {
+            if (node.clientHeight === 0) return;
             if (isAtBottomRef.current && !anchoringRef.current) {
               node.scrollTop = node.scrollHeight;
             } else {

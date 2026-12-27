@@ -13,24 +13,29 @@ interface MCPToolProps {
   tool: ToolAggregate;
 }
 
-const formatToolName = (toolName: string): string => {
-  if (toolName.startsWith('mcp__')) {
-    const parts = toolName.slice(5).split('__');
-    if (parts.length >= 2) {
-      const serverName = parts[0];
-      const tool = parts.slice(1).join('__');
-      const formattedTool = tool
-        .split('_')
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(' ');
-      return `MCP: ${serverName} - ${formattedTool}`;
-    }
-  }
+const words = (name: string) => name.split(/[_-]+/).filter(Boolean);
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-  return toolName
-    .split('_')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
+// "mcp__browser__browser_take_screenshot" -> "Browser: take screenshot".
+const formatToolName = (toolName: string): string => {
+  const [prefix, server, ...rest] = toolName.split('__');
+  if (prefix !== 'mcp' || !server || rest.length === 0) {
+    return words(toolName).map(capitalize).join(' ');
+  }
+  const tool = words(rest.join('_'));
+  // Many servers repeat their own name in every tool's.
+  if (tool.length > 1 && tool[0].toLowerCase() === server.toLowerCase()) tool.shift();
+  return `${capitalize(words(server).join(' '))}: ${tool.join(' ')}`;
+};
+
+// A result that is only text blocks reads as that text, not as JSON.
+const joinTextBlocks = (result: unknown): unknown => {
+  if (!Array.isArray(result) || result.length === 0) return result;
+  const texts = result.map((block: unknown) => {
+    const { type, text } = (block ?? {}) as { type?: unknown; text?: unknown };
+    return type === 'text' && typeof text === 'string' ? text : null;
+  });
+  return texts.includes(null) ? result : texts.join('\n');
 };
 
 export const MCPTool = memo(function MCPTool({ tool }: MCPToolProps) {
@@ -48,10 +53,10 @@ export const MCPTool = memo(function MCPTool({ tool }: MCPToolProps) {
   const hasInput = inputEntries.length > 0;
   // Base64 image blocks (e.g. browser screenshots) render as real images; the
   // remainder is what's left for the JSON/text output.
-  const { attachments: resultImages, remainder: textResult } = useMemo(
-    () => extractToolResultImages(tool.id, tool.result),
-    [tool.id, tool.result],
-  );
+  const { resultImages, textResult } = useMemo(() => {
+    const { attachments, remainder } = extractToolResultImages(tool.id, tool.result);
+    return { resultImages: attachments, textResult: joinTextBlocks(remainder) };
+  }, [tool.id, tool.result]);
   const hasImages = resultImages.length > 0;
   const hasResult = Boolean(
     textResult &&
@@ -86,7 +91,7 @@ export const MCPTool = memo(function MCPTool({ tool }: MCPToolProps) {
                 </div>
               ))
             : null}
-          {hasImages ? <AttachmentViewer attachments={resultImages} /> : null}
+          {hasImages ? <AttachmentViewer attachments={resultImages} large /> : null}
           {hasResult ? (
             <pre className={toolText['output-pre']}>{formatResult(textResult)}</pre>
           ) : null}

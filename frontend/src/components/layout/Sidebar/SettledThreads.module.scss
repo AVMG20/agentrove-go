@@ -1,0 +1,40 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/responsive' as responsive;
+
+.section {
+  margin-bottom: var(--space-1);
+}
+
+.group-label {
+  @include type.type-meta;
+  @include type.type-overflow;
+  padding: var(--space-1-5) var(--space-2) var(--space-1);
+  color: var(--theme-text-quaternary);
+}
+
+.load-more {
+  @include type.type-meta;
+  @include anim.transition-colors;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
+  color: var(--theme-text-tertiary);
+
+  @include responsive.hover {
+    color: var(--theme-text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+// Touch: a finger-height target.
+@include responsive.media('touch') {
+  .load-more {
+    @include type.type-default;
+    min-height: var(--touch-target);
+  }
+}

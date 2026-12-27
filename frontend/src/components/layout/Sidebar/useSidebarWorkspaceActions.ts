@@ -43,8 +43,7 @@ export function useSidebarWorkspaceActions({
     const handleClickOutside = (event: MouseEvent) => {
       if (
         workspaceDropdownRef.current &&
-        !workspaceDropdownRef.current.contains(event.target as Node) &&
-        !(event.target as HTMLElement).closest('[data-ws-dropdown-trigger]')
+        !workspaceDropdownRef.current.contains(event.target as Node)
       ) {
         setWorkspaceDropdown(null);
       }
@@ -65,8 +64,10 @@ export function useSidebarWorkspaceActions({
       if (wsDropdownStateRef.current) setWorkspaceDropdown(null);
     };
 
-    scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
-    return () => scrollContainer.removeEventListener('scroll', handleScroll);
+    // Capture: scroll doesn't bubble, and the lists scroll inside this element.
+    const options = { passive: true, capture: true };
+    scrollContainer.addEventListener('scroll', handleScroll, options);
+    return () => scrollContainer.removeEventListener('scroll', handleScroll, options);
   });
 
   const handleNewWorkspaceThread = useCallback(
@@ -81,27 +82,9 @@ export function useSidebarWorkspaceActions({
     [navigate, isMobile],
   );
 
-  const handleWorkspaceContextMenu = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>, workspaceId: string) => {
-      e.stopPropagation();
-      const rect = e.currentTarget.getBoundingClientRect();
-      setWorkspaceDropdown((prev) => {
-        if (prev?.workspaceId === workspaceId) return null;
-        const position = calculateDropdownPosition(rect);
-        return { workspaceId, position };
-      });
-    },
-    [],
-  );
-
-  // Right-click / long-press on a folder header: always opens, at that point.
-  const handleWorkspaceMenuAt = useCallback(
-    (point: { x: number; y: number }, workspaceId: string) => {
-      const position = calculateDropdownPosition(new DOMRect(point.x, point.y, 0, 0));
-      setWorkspaceDropdown({ workspaceId, position });
-    },
-    [],
-  );
+  const handleOpenOptions = useCallback((anchor: DOMRect, workspaceId: string) => {
+    setWorkspaceDropdown({ workspaceId, position: calculateDropdownPosition(anchor) });
+  }, []);
 
   const handleRenameWorkspace = useCallback((workspace: Workspace) => {
     setWorkspaceToRename(workspace);
@@ -176,8 +159,7 @@ export function useSidebarWorkspaceActions({
     setWorkspaceToRename,
     updateWorkspace,
     handleNewWorkspaceThread,
-    handleWorkspaceContextMenu,
-    handleWorkspaceMenuAt,
+    handleOpenOptions,
     handleRenameWorkspace,
     handleSaveWorkspaceRename,
     handleChangeWorkspaceAppearance,

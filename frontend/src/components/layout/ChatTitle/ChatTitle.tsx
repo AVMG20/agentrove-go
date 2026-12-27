@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMatch } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArchiveRestore, ChevronDown, Zap } from 'lucide-react';
+import { ChevronDown, Zap } from 'lucide-react';
 import clsx from 'clsx';
 import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
 import { ChatStatusDot } from '@/components/ui/ChatStatusDot/ChatStatusDot';
@@ -10,11 +10,7 @@ import { useUIStore } from '@/store/uiStore';
 import { useStreamStore } from '@/store/streamStore';
 import { useBlockedChatIds } from '@/hooks/useBlockedChatIds';
 import { useWorkingChatIds } from '@/hooks/useWorkingChatIds';
-import {
-  useArchiveChatMutation,
-  useChatQuery,
-  useUpdateChatMutation,
-} from '@/hooks/queries/useChatQueries';
+import { useChatQuery, useUpdateChatMutation } from '@/hooks/queries/useChatQueries';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { chatStatusTone, CHAT_STATUS_LABEL } from '@/utils/message';
 import { stripMarkdownTitle } from '@/utils/format';
@@ -75,36 +71,6 @@ function TitleEditor({
   );
 }
 
-// Marks an archived thread; on desktop a click restores it to the sidebar
-// (sending a message restores it too).
-function ArchivedBadge({ chatId, canRestore }: { chatId: string; canRestore: boolean }) {
-  const archiveChat = useArchiveChatMutation();
-  if (!canRestore) return <span className={styles.archived}>Archived</span>;
-  return (
-    <Button
-      type="button"
-      variant="unstyled"
-      className={clsx(styles.archived, styles['archived--button'])}
-      title="Archived. Click to restore it to the sidebar"
-      disabled={archiveChat.isPending}
-      // Not the title's double-click rename.
-      onDoubleClick={(e) => e.stopPropagation()}
-      // mutateAsync: the optimistic restore unmounts this badge at once, and
-      // mutate callbacks don't fire once it has.
-      onClick={() =>
-        archiveChat.mutateAsync({ chatId, archived: false }).then(
-          () => toast.success('Thread restored'),
-          (error: unknown) =>
-            toast.error(error instanceof Error ? error.message : 'Failed to restore thread'),
-        )
-      }
-    >
-      <ArchiveRestore aria-hidden className={styles['archived-icon']} />
-      Archived · Restore
-    </Button>
-  );
-}
-
 // The routed thread's title and status. On phones it opens the session panel
 // as a bottom sheet; on desktop the panel sits beside the chat and a double
 // click renames the thread in place.
@@ -152,7 +118,6 @@ export function ChatTitle() {
         ) : (
           <span className={styles['title-text']}>{title}</span>
         )}
-        {chat?.archived_at && <ArchivedBadge chatId={chatId} canRestore />}
       </h1>
     );
   }
@@ -166,7 +131,6 @@ export function ChatTitle() {
     >
       {icon}
       <span className={styles['title-text']}>{title}</span>
-      {chat?.archived_at && <ArchivedBadge chatId={chatId} canRestore={false} />}
       <ChevronDown aria-hidden className={styles.chevron} />
     </Button>
   );

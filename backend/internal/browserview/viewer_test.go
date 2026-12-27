@@ -343,3 +343,49 @@ func TestInitialPageAvoidsBrokenTabs(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+// On a page slow to handle input, moves and wheel turns must not queue up in
+// front of the click that follows them.
+func TestPointerInputMerges(t *testing.T) {
+	f := newFakeBrowser("https://a.test/")
+	v := newViewer(NewConn(f), &fakeSink{}, nil, nil)
+	defer v.cdp.Close()
+	v.session = "S"
+	// No worker runs, so everything stays queued, like behind a stuck call.
+	send := func(m clientMsg) {
+		t.Helper()
+		if err := v.onClient(context.Background(), m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 100 {
+		send(clientMsg{Type: "mouse", Event: "move", X: float64(i)})
+	}
+	for range 10 {
+		send(clientMsg{Type: "wheel", DeltaY: 30})
+	}
+	send(clientMsg{Type: "mouse", Event: "down", Button: "left", Buttons: 1})
+	for i := range 10 {
+		send(clientMsg{Type: "mouse", Event: "move", X: float64(500 + i), Buttons: 1})
+	}
+	send(clientMsg{Type: "mouse", Event: "up", Button: "left"})
+
+	close(v.work)
+	for call := range v.work {
+		call()
+	}
+	want := []struct {
+		typ   string
+		x, dy float64
+	}{{"mouseMoved", 99, 0}, {"mouseWheel", 0, 300}, {"mousePressed", 0, 0}, {"mouseMoved", 509, 0}, {"mouseReleased", 0, 0}}
+	if n := f.count("Input.dispatchMouseEvent"); n != len(want) {
+		t.Fatalf("%d input calls, want %d", n, len(want))
+	}
+	for i, w := range want {
+		p := params(f.waitCall(t, "Input.dispatchMouseEvent", i))
+		dy, _ := p["deltaY"].(float64)
+		if p["type"] != w.typ || p["x"] != w.x || dy != w.dy {
+			t.Errorf("call %d = %v, want %+v", i, p, w)
+		}
+	}
+}

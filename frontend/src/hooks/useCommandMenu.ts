@@ -41,7 +41,7 @@ export function useCommandMenu() {
 
       if (cmd.hideOnMobile && isMobileViewport()) return;
       if (cmd.requiresChat && !useChatStore.getState().currentChat) return;
-      const gitTarget = resolveActiveGitTarget(queryClient);
+      const gitTarget = resolveActiveGitTarget();
       if (cmd.requiresSandbox && !gitTarget.sandboxId) return;
 
       e.preventDefault();

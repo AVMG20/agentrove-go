@@ -8,9 +8,9 @@ import {
   Lock,
   RotateCw,
   Sparkles,
-  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { BackToChat } from '@/components/ui/BackToChat/BackToChat';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { Dropdown } from '@/components/ui/primitives/Dropdown/Dropdown';
 import { Switch } from '@/components/ui/primitives/Switch/Switch';
@@ -25,13 +25,11 @@ import { latestArtifact } from '@/hooks/useOpenArtifact';
 import { artifactService } from '@/services/artifactService';
 import { useUIStore } from '@/store/uiStore';
 import type { Artifact } from '@/types/artifact.types';
-import type { TileId } from '@/types/ui.types';
 import { formatRelativeTime } from '@/utils/date';
 import styles from './ArtifactPane.module.scss';
 
 interface ArtifactPaneProps {
   chatId: string;
-  tileId: TileId;
   isVisible: boolean;
 }
 
@@ -42,14 +40,13 @@ function pick(chatId: string, artifactId: string) {
   useUIStore.setState((s) => ({ artifactByChat: { ...s.artifactByChat, [chatId]: artifactId } }));
 }
 
-// One published artifact beside the chat, live: a new version reloads it in
+// One published artifact in place of the chat, live: a new version reloads it in
 // place. The standalone /artifacts page stays one click away.
-export function ArtifactPane({ chatId, tileId, isVisible }: ArtifactPaneProps) {
+export function ArtifactPane({ chatId, isVisible }: ArtifactPaneProps) {
   const pickedId = useUIStore((s) => s.artifactByChat[chatId]);
   const { data: artifacts } = useChatArtifactsQuery(chatId);
   const latest = latestArtifact(artifacts);
   const artifactId = pickedId ?? latest?.id;
-  const close = () => useUIStore.getState().removeTab(tileId);
 
   // Pin what's on screen so a newly published artifact doesn't swap it out
   // mid-read; it's offered in the header instead.
@@ -59,7 +56,7 @@ export function ArtifactPane({ chatId, tileId, isVisible }: ArtifactPaneProps) {
 
   if (!artifactId) {
     return (
-      <Shell onClose={close}>
+      <Shell>
         <Status>
           {artifacts ? 'No artifacts in this thread yet.' : <Loader2 className={styles.spinner} />}
         </Status>
@@ -72,7 +69,6 @@ export function ArtifactPane({ chatId, tileId, isVisible }: ArtifactPaneProps) {
       artifactId={artifactId}
       artifacts={artifacts ?? []}
       isVisible={isVisible}
-      onClose={close}
     />
   );
 }
@@ -82,13 +78,11 @@ function ArtifactDetail({
   artifactId,
   artifacts,
   isVisible,
-  onClose,
 }: {
   chatId: string;
   artifactId: string;
   artifacts: Artifact[];
   isVisible: boolean;
-  onClose: () => void;
 }) {
   const { data: view, error, isLoading, refetch } = useArtifactViewQuery(artifactId, isVisible);
   const [reloadKey, setReloadKey] = useState(0);
@@ -215,7 +209,7 @@ function ArtifactDetail({
   );
 
   return (
-    <Shell header={header} onClose={onClose}>
+    <Shell header={header}>
       {view ? (
         <ArtifactFrame view={view} className={styles.frame} reloadKey={reloadKey} />
       ) : isLoading ? (
@@ -246,22 +240,12 @@ function ArtifactDetail({
   );
 }
 
-function Shell({
-  header,
-  onClose,
-  children,
-}: {
-  header?: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-}) {
+function Shell({ header, children }: { header?: ReactNode; children: ReactNode }) {
   return (
     <section className={styles.pane} aria-label="Artifact">
       <header className={styles.header}>
+        <BackToChat />
         {header ?? <h2 className={styles.title}>Artifacts</h2>}
-        <IconButton label="Close" onClick={onClose}>
-          <X className={styles.glyph} />
-        </IconButton>
       </header>
       {children}
     </section>

@@ -43,7 +43,10 @@ export const useFilesMetadataQuery = (
 
 // The diff and its totals (gitDiffStats shares the key prefix).
 export const invalidateGitState = (queryClient: QueryClient, sandboxId: string) =>
-  queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitDiffAll(sandboxId) });
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitDiffAll(sandboxId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.openChanges }),
+  ]);
 
 export const useGitBranchesQuery = (
   sandboxId: string | undefined,
@@ -112,6 +115,17 @@ export const useGitDiffStatsQuery = (sandboxId: string | undefined, cwd?: string
   });
 };
 
+// Every checkout of the user with work not pushed yet. Turns end and pushes
+// happen elsewhere too, so it's never trusted for long.
+export const useOpenChangesQuery = () =>
+  useQuery({
+    queryKey: queryKeys.openChanges,
+    queryFn: () => sandboxService.getOpenChanges(),
+    staleTime: 10_000,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  });
+
 export const useGitFetchBaseMutation = createMutation<
   GitFetchBaseData,
   Error,
@@ -151,7 +165,7 @@ export const useGitCommitMutation = createMutation<
 // fileContent under this sandbox.
 export const invalidateAfterGitRestore = (queryClient: QueryClient, sandboxId: string) =>
   Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.gitDiffAll(sandboxId) }),
+    invalidateGitState(queryClient, sandboxId),
     queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.filesMetadataAll(sandboxId) }),
     queryClient.invalidateQueries({ queryKey: queryKeys.sandbox.fileContentAll(sandboxId) }),
   ]);

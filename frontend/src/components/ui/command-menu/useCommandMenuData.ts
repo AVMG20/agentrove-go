@@ -2,9 +2,7 @@ import { useMemo } from 'react';
 import { useUIStore } from '@/store/uiStore';
 import { useAuthStore } from '@/store/authStore';
 import { useIsMobile } from '@/hooks/useIsMobile';
-import { activeSplitSlot } from '@/utils/tileHelpers';
 import { useChatContext } from '@/hooks/useChatContext';
-import { useActiveChat } from '@/hooks/useActiveChat';
 import { useGitBranchesQuery, useCheckoutBranchMutation } from '@/hooks/queries/useSandboxQueries';
 import { useWorkspacesList } from '@/hooks/queries/useWorkspaceQueries';
 import { useSidebarChatLists } from '@/hooks/queries/useSidebarChatLists';
@@ -22,24 +20,7 @@ export function useCommandMenuData(mode: MenuMode, query: string) {
   const theme = useUIStore((state) => state.theme);
   const isMobile = useIsMobile();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const primaryCtx = useChatContext();
-
-  // Branch switching targets the pane the user last interacted with — in
-  // split view each split pane has its own repo/cwd.
-  const activeAgentTile = useUIStore((s) =>
-    s.commandMenuOpen ? s.activeAgentTile : 'agent:primary',
-  );
-  const splitChatIds = useUIStore((s) => s.splitChatIds);
-  const activeSlot = activeSplitSlot(activeAgentTile, splitChatIds);
-  // Resolve the active pane's chat through the canonical hook, gated on the menu
-  // being open so the always-mounted menu doesn't re-render on pane/split churn
-  // while closed. Only used for a split pane — the primary reuses the
-  // chat context directly below.
-  const activeChat = useActiveChat(isOpen);
-  const splitChat = activeSlot ? activeChat : undefined;
-
-  const sandboxId = activeSlot ? (splitChat?.sandbox_id ?? undefined) : primaryCtx.sandboxId;
-  const worktreeCwd = activeSlot ? (splitChat?.worktree_cwd ?? undefined) : primaryCtx.worktreeCwd;
+  const { sandboxId, worktreeCwd } = useChatContext();
 
   // Fetch branches whenever the menu is open so we can both render the branches mode and
   // filter the switch-branch command out of the list for chats without a repo. Cache is
@@ -51,10 +32,9 @@ export function useCommandMenuData(mode: MenuMode, query: string) {
   // gated on open + auth so the always-mounted menu doesn't fetch while closed or logged out.
   const chatQueriesEnabled = isOpen && isAuthenticated;
   const workspaces = useWorkspacesList({ enabled: chatQueriesEnabled });
-  const { pinnedChats, recentChats, workspaceBadgeById } = useSidebarChatLists(
-    workspaces,
-    chatQueriesEnabled,
-  );
+  const { pinnedChats, recentChats, workspaceBadgeById } = useSidebarChatLists(workspaces, {
+    enabled: chatQueriesEnabled,
+  });
   const menuChats = useMemo(() => {
     if (!isOpen) return [];
     // Pinned and recents are disjoint; the menu is a single recency-ordered list.

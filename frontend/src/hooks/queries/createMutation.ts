@@ -12,7 +12,7 @@ export interface OptimisticConfig<TError, TVariables> {
   // Mutations under this key (prefix-matched) share one settle: only the last
   // to finish runs it, so an earlier refetch can't undo a later change.
   mutationKey: MutationKey;
-  // Sends the requests one at a time in call order (e.g. archive, then Undo).
+  // Sends the requests one at a time in call order (e.g. settle, then bring back).
   scope?: string;
   // Updates the cache before the request; the snapshot is restored if it fails.
   apply: (queryClient: QueryClient, variables: TVariables) => Promise<CacheSnapshot | undefined>;

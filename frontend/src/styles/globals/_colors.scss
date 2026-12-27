@@ -89,7 +89,7 @@ $theme-tokens: (
     --surface-active,
     --surface-dark-active,
   ),
-  // The sidebar's plane, one step below the page beside it.
+  // The sidebar's plane.
   'surface-chrome': (
       --surface-chrome,
       --surface-dark-chrome,
@@ -200,9 +200,10 @@ $theme-tokens: (
     color-scheme: light;
 
     // Raw channel sets — light + dark both always defined.
-    // Surfaces are planes, told apart by lightness rather than outlines: chrome
-    // (sidebar) → canvas (the page) → secondary (composer, menus, cards) → tertiary
-    // (wells, chips). Text steps all clear 4.5:1 on the canvas.
+    // Surfaces are planes, told apart by lightness: canvas (the page) → secondary
+    // (composer, menus, cards) → tertiary (wells, chips). The sidebar's chrome is a
+    // step below the page in light and, near black, the page's own plane behind a
+    // hairline in dark. Text steps all clear 4.5:1 on the canvas.
     --surface: 255 255 255;
     --surface-secondary: 246 247 249;
     --surface-tertiary: 238 240 243;
@@ -225,19 +226,19 @@ $theme-tokens: (
     --error: 207 43 43;
     --info: 27 101 201;
 
-    --surface-dark: 27 28 32;
-    --surface-dark-secondary: 36 38 43;
-    --surface-dark-tertiary: 44 46 52;
-    --surface-dark-hover: 47 49 56;
-    --surface-dark-active: 59 62 71;
-    --surface-dark-chrome: 20 21 24;
-    --border-dark: 50 53 60;
-    --border-dark-secondary: 68 71 81;
-    --border-dark-hover: 98 102 115;
-    --text-dark-primary: 238 239 242;
-    --text-dark-secondary: 201 204 211;
-    --text-dark-tertiary: 160 164 175;
-    --text-dark-quaternary: 137 141 153;
+    --surface-dark: 10 10 11;
+    --surface-dark-secondary: 20 20 22;
+    --surface-dark-tertiary: 28 28 31;
+    --surface-dark-hover: 30 30 33;
+    --surface-dark-active: 40 40 44;
+    --surface-dark-chrome: 10 10 11;
+    --border-dark: 36 36 40;
+    --border-dark-secondary: 56 56 62;
+    --border-dark-hover: 88 88 96;
+    --text-dark-primary: 240 240 242;
+    --text-dark-secondary: 200 200 206;
+    --text-dark-tertiary: 156 156 165;
+    --text-dark-quaternary: 126 126 136;
     --token-dark-highlight: 134 187 255;
     --accent-dark: 113 174 255;
     --accent-dark-hover: 146 193 255;

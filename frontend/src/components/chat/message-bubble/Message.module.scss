@@ -56,6 +56,33 @@
   background-color: var(--theme-surface-tertiary);
 }
 
+.user-text {
+  // In rem; read by UserBubble too.
+  --folded-height: 16;
+
+  &--folded {
+    max-height: calc(var(--folded-height) * 1rem);
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, black 70%, transparent);
+  }
+}
+
+.fold-button {
+  @include type.type-default(500);
+  @include anim.transition-colors;
+  display: block;
+  padding-block: var(--space-1);
+  color: var(--theme-text-tertiary);
+
+  @include responsive.hover {
+    color: var(--theme-text-primary);
+  }
+
+  @include responsive.media('touch') {
+    min-height: var(--touch-target);
+  }
+}
+
 .message-text {
   @include type.type-prose;
   max-width: none;

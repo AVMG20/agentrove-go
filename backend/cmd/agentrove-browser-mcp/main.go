@@ -100,6 +100,9 @@ func playwrightArgs() []string {
 		"--cdp-endpoint", "http://127.0.0.1:" + cdpPort(),
 		// Under the proxy's own deadline for its first call (connecting).
 		"--cdp-timeout", strconv.Itoa(int(cdpConnectTimeout / time.Millisecond)),
+		// The default waits 500ms after every action. Requests the action
+		// starts are waited for either way.
+		"--timeout-settle", "100",
 		// Coordinate mouse tools: clicking outside elements, wheel scrolling.
 		"--caps", "vision",
 		// Not the default (.playwright-mcp in the project), which would show
@@ -255,18 +258,6 @@ const (
 	maxKeptFiles = 300
 	maxKeptBytes = 200 << 20
 )
-
-// changed is the later of a file's modification and status-change times: a
-// file moved or copied in with an old mtime still counts as new.
-func changed(info fs.FileInfo) time.Time {
-	t := info.ModTime()
-	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		if c := time.Unix(st.Ctim.Sec, st.Ctim.Nsec); c.After(t) {
-			t = c
-		}
-	}
-	return t
-}
 
 // pruneDir deletes the oldest regular files under dir beyond the newest
 // maxFiles or maxBytes, by changed. Errors are ignored: another session may

@@ -1,8 +1,12 @@
 #!/bin/bash
-# The box's shared headless Chromium, started on demand. Agents (Playwright
+# The box's shared headless browser, started on demand. Agents (Playwright
 # MCP via agentrove-browser-mcp) and the API's live viewer (CDP through
 # `docker exec socat`) all attach to the same browser on
 # 127.0.0.1:$AGENTROVE_BROWSER_PORT, so the user watches what the agent does.
+# It is Blood Browser, which the API keeps on its newest release
+# (internal/bloodbrowser), or the image's Chromium: when
+# AGENTROVE_BROWSER_ENGINE says so, after `use chromium`, while no release is
+# there yet, or when Blood doesn't start.
 # A watchdog stops it once no CDP client has been connected for
 # AGENTROVE_BROWSER_IDLE_SECONDS (0: never), so an unused browser costs no
 # RAM. The profile (logins, storage) persists in HOME; the cache doesn't.
@@ -11,6 +15,8 @@
 #   agentrove-browser stop [pid]  stop it (only if it still is pid, when given)
 #   agentrove-browser reset    stop it and wipe the profile (cookies, storage, history)
 #   agentrove-browser status   "running <pid>" or "stopped"
+#   agentrove-browser use blood|chromium   switch engines until the box stops; closes every tab
+#   agentrove-browser engine   the engine the next start uses
 #
 # --no-sandbox: Chromium's own sandbox needs user namespaces, which Docker's
 # default seccomp profile blocks. The box is the sandbox (see the box network
@@ -23,20 +29,34 @@ PROFILE=${AGENTROVE_BROWSER_PROFILE:-$HOME/.agentrove/browser-profile}
 CHROME=${AGENTROVE_BROWSER_BINARY:-/usr/local/lib/agentrove-browser/chrome}
 # Runtime state lives on the container filesystem, not in the persistent HOME.
 RUN=/tmp/agentrove-browser
-PIDFILE=$RUN/chrome.pid
+PIDFILE=$RUN/browser.pid
+# The binary that was started: `current` may point at a newer release by now.
+EXEFILE=$RUN/browser.exe
+ENGINEFILE=$RUN/engine
+BLOOD=${AGENTROVE_BLOOD_BINARY:-/opt/agentrove/blood-browser/current/blood-browser}
+BLOOD_PROFILE=${AGENTROVE_BLOOD_PROFILE:-$HOME/.agentrove/blood-profile}
 LAST_ENSURE=$RUN/last-ensure
 
 mkdir -p "$RUN"
 exec 9>"$RUN/lock"
 
-# chrome_pid prints the pid of our Chromium if it is running. The pid file
-# survives a container restart, so the pid must also still be Chromium.
-chrome_pid() {
-    local p
+# engine prints the engine to start: blood or chromium.
+engine() {
+    local e
+    e=$(cat "$ENGINEFILE" 2>/dev/null) || e=${AGENTROVE_BROWSER_ENGINE:-blood}
+    if [ "$e" = blood ] && [ -x "$BLOOD" ]; then echo blood; else echo chromium; fi
+}
+
+# browser_pid prints the pid of our browser if it is running. The pid file
+# survives a container restart, so the pid must also still be that binary
+# (which an update may have deleted since).
+browser_pid() {
+    local p exe
     [ -s "$PIDFILE" ] || return 1
     p=$(cat "$PIDFILE")
     kill -0 "$p" 2>/dev/null || return 1
-    [ "$(readlink "/proc/$p/exe" 2>/dev/null)" = "$(readlink -f "$CHROME")" ] || return 1
+    exe=$(readlink "/proc/$p/exe" 2>/dev/null) || return 1
+    [ "${exe% (deleted)}" = "$(cat "$EXEFILE" 2>/dev/null)" ] || return 1
     echo "$p"
 }
 
@@ -49,7 +69,7 @@ cdp_path() {
 }
 
 # clients counts established CDP connections (agents and viewers) to
-# Chromium $1. Connections Chromium makes itself are left out: a page that
+# browser $1. Connections the browser makes itself are left out: a page that
 # fetches http://127.0.0.1:$PORT/json/version leaves a keep-alive socket in
 # Chromium's network service, which would keep the browser alive forever.
 # Sockets whose owner ss can't see (another user's) count as clients.
@@ -67,13 +87,13 @@ clients() {
 
 stop_locked() {
     local p
-    if p=$(chrome_pid); then
+    if p=$(browser_pid); then
         kill -TERM "$p" 2>/dev/null || true
         for _ in $(seq 50); do
             kill -0 "$p" 2>/dev/null || break
             sleep 0.1
         done
-        # Chromium leads its own session: take renderers and helpers with it.
+        # The browser leads its own session: take page processes with it.
         pkill -KILL -s "$p" 2>/dev/null || true
     fi
     rm -f "$PIDFILE"
@@ -83,7 +103,7 @@ ensure() {
     flock -w 60 9 || { echo "agentrove-browser: timed out waiting for the lock" >&2; exit 1; }
     date +%s >"$LAST_ENSURE"
     local p path
-    if p=$(chrome_pid); then
+    if p=$(browser_pid); then
         # Starting happens under the lock, so a browser that doesn't answer
         # within a few seconds is hung: restart it. Bounded by time, not
         # tries: a stopped process accepts connections but never answers,
@@ -99,46 +119,75 @@ ensure() {
         done
     fi
     stop_locked
-    mkdir -p "$PROFILE"
-    # A profile lock left by a container stop would block the next launch.
-    rm -f "$PROFILE/SingletonLock" "$PROFILE/SingletonSocket" "$PROFILE/SingletonCookie"
+    if [ "$(engine)" = blood ]; then
+        # It starts in milliseconds, so one that takes seconds is broken.
+        if launch blood 5; then return; fi
+        echo "agentrove-browser: Blood Browser did not start; using Chromium" >&2
+        echo chromium >"$ENGINEFILE"
+    fi
+    if launch chromium 20; then return; fi
+    exit 1
+}
+
+# launch starts engine $1, waits up to about $2 seconds for CDP and prints its
+# path. Seconds, not tries, as in ensure.
+launch() {
+    local p path cmd until
+    if [ "$1" = blood ]; then
+        mkdir -p "$BLOOD_PROFILE"
+        # --shared: by default every CDP client gets tabs of its own, which
+        # would hide the agent's from the viewer.
+        cmd=("$(readlink -f "$BLOOD")" serve --cdp --shared
+            --host=127.0.0.1 --port="$PORT"
+            --user-data-dir="$BLOOD_PROFILE"
+            --window-size=1280,800)
+    else
+        mkdir -p "$PROFILE"
+        # A profile lock left by a container stop would block the next launch.
+        rm -f "$PROFILE/SingletonLock" "$PROFILE/SingletonSocket" "$PROFILE/SingletonCookie"
+        cmd=("$(readlink -f "$CHROME")"
+            --remote-debugging-address=127.0.0.1
+            --remote-debugging-port="$PORT"
+            --user-data-dir="$PROFILE"
+            --disk-cache-dir="$RUN/cache"
+            --no-sandbox
+            --disable-dev-shm-usage
+            --no-first-run
+            --no-default-browser-check
+            --disable-background-networking
+            --disable-component-update
+            --disable-sync
+            --disable-breakpad
+            --password-store=basic
+            --mute-audio
+            --window-size=1280,800
+            about:blank)
+    fi
+    echo "${cmd[0]}" >"$EXEFILE"
     # setsid: no exec session or terminal hangup takes the browser down. The
-    # launched shell records its own pid, which exec hands to Chromium.
-    setsid bash -c 'echo $$ >"$0"; exec "$@"' "$PIDFILE" "$CHROME" \
-        --remote-debugging-address=127.0.0.1 \
-        --remote-debugging-port="$PORT" \
-        --user-data-dir="$PROFILE" \
-        --disk-cache-dir="$RUN/cache" \
-        --no-sandbox \
-        --disable-dev-shm-usage \
-        --no-first-run \
-        --no-default-browser-check \
-        --disable-background-networking \
-        --disable-component-update \
-        --disable-sync \
-        --disable-breakpad \
-        --password-store=basic \
-        --mute-audio \
-        --window-size=1280,800 \
-        about:blank >"$RUN/chrome.log" 2>&1 </dev/null 9>&- &
-    for _ in $(seq 200); do
+    # launched shell records its own pid, which exec hands to the browser.
+    setsid bash -c 'echo $$ >"$0"; exec "$@"' "$PIDFILE" "${cmd[@]}" >"$RUN/browser.log" 2>&1 </dev/null 9>&- &
+    until=$((SECONDS + $2))
+    while [ "$SECONDS" -lt "$until" ]; do
         if path=$(cdp_path); then
-            p=$(chrome_pid) || break
+            p=$(browser_pid) || break
             if [ "$IDLE" -gt 0 ]; then
                 setsid "$0" watchdog "$p" >/dev/null 2>&1 </dev/null 9>&- &
             fi
             echo "$path"
             return
         fi
+        # It exited: no need to wait out the rest.
+        if [ -s "$PIDFILE" ] && ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then break; fi
         sleep 0.1
     done
-    echo "agentrove-browser: Chromium did not start:" >&2
-    tail -n 20 "$RUN/chrome.log" >&2 || true
+    echo "agentrove-browser: $1 did not start:" >&2
+    tail -n 20 "$RUN/browser.log" >&2 || true
     stop_locked
-    exit 1
+    return 1
 }
 
-# watchdog stops Chromium (pid $1) after IDLE seconds without a CDP client.
+# watchdog stops the browser (pid $1) after IDLE seconds without a CDP client.
 # A recent `ensure` counts as use: its caller is about to connect.
 watchdog() {
     local p=$1 idle=0 step=15 last
@@ -153,7 +202,7 @@ watchdog() {
         [ "$idle" -ge "$IDLE" ] || continue
         flock 9
         last=$(cat "$LAST_ENSURE" 2>/dev/null || echo 0)
-        if [ "$(chrome_pid || true)" != "$p" ]; then
+        if [ "$(browser_pid || true)" != "$p" ]; then
             exit 0
         fi
         if [ "$(clients "$p")" -eq 0 ] && [ $(($(date +%s) - last)) -ge 60 ]; then
@@ -170,21 +219,35 @@ stop)
     flock 9
     # With a pid (agentrove-browser-mcp restarting a hung browser), another
     # session may have restarted it meanwhile: leave that one be.
-    if [ -z "${2:-}" ] || [ "$(chrome_pid || true)" = "$2" ]; then
+    if [ -z "${2:-}" ] || [ "$(browser_pid || true)" = "$2" ]; then
         stop_locked
     fi
     ;;
 reset)
     flock 9
     stop_locked
-    rm -rf -- "${PROFILE:?}"
+    rm -rf -- "${PROFILE:?}" "${BLOOD_PROFILE:?}"
     ;;
 status)
-    if p=$(chrome_pid); then echo "running $p"; else echo "stopped"; fi
+    if p=$(browser_pid); then echo "running $p"; else echo "stopped"; fi
+    ;;
+engine) engine ;;
+use)
+    case "${2:-}" in
+    blood | chromium) ;;
+    *)
+        echo "usage: agentrove-browser use blood|chromium" >&2
+        exit 2
+        ;;
+    esac
+    flock 9
+    stop_locked
+    echo "$2" >"$ENGINEFILE"
+    echo "The browser now runs on $(engine); its tabs were closed."
     ;;
 watchdog) watchdog "$2" ;;
 *)
-    echo "usage: agentrove-browser ensure|stop [pid]|reset|status" >&2
+    echo "usage: agentrove-browser ensure|stop [pid]|reset|status|engine|use blood|chromium" >&2
     exit 2
     ;;
 esac

@@ -4,7 +4,7 @@ import type { MessageAttachment } from '@/types/chat.types';
 import { apiClient } from '@/lib/api';
 import { fetchAttachmentBlob, downloadAttachmentFile } from '@/utils/file';
 import { isBrowserObjectUrl } from '@/utils/attachmentUrl';
-import { ImagePreviewModal } from '../ImagePreviewModal/ImagePreviewModal';
+import { openLightbox } from '@/store/lightboxStore';
 import {
   ThumbnailWrapper,
   IconThumbnail,
@@ -16,6 +16,8 @@ import styles from './AttachmentViewer.module.scss';
 interface AttachmentViewerProps {
   attachments: MessageAttachment[];
   uploadingAttachmentIds?: string[];
+  // Images big enough to read (an agent's screenshots), not as thumbnails.
+  large?: boolean;
 }
 
 const DEFAULT_IMAGE_STATE: ImageState = { isLoading: true, error: false, imageSrc: '' };
@@ -23,10 +25,9 @@ const DEFAULT_IMAGE_STATE: ImageState = { isLoading: true, error: false, imageSr
 export const AttachmentViewer = memo(function AttachmentViewer({
   attachments,
   uploadingAttachmentIds,
+  large = false,
 }: AttachmentViewerProps) {
   const [imageStates, setImageStates] = useState<Record<string, ImageState>>({});
-  // Lightbox index into imageAttachments; null = closed.
-  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const loadedIdsRef = useRef<Set<string>>(new Set());
   const ownedObjectUrlsRef = useRef<Set<string>>(new Set());
   const uploadingIdSet = useMemo(
@@ -48,16 +49,10 @@ export const AttachmentViewer = memo(function AttachmentViewer({
     () => attachments.filter((a) => a.file_type === 'image'),
     [attachments],
   );
-  const imageIndexMap = useMemo(
-    () => new Map(imageAttachments.map((a, i) => [a.id, i])),
-    [imageAttachments],
-  );
   const imageIdKey = useMemo(
     () => imageAttachments.map((a) => a.id).join('\0'),
     [imageAttachments],
   );
-
-  const handleClosePreview = useCallback(() => setPreviewIndex(null), []);
 
   useEffect(() => {
     if (imageAttachments.length === 0) return;
@@ -143,59 +138,48 @@ export const AttachmentViewer = memo(function AttachmentViewer({
   }
 
   return (
-    <>
-      <div className={styles.list}>
-        {attachments.map((attachment, index) => {
-          const isUploadingAttachment = uploadingIdSet.has(attachment.id);
+    <div className={styles.list}>
+      {attachments.map((attachment, index) => {
+        const isUploadingAttachment = uploadingIdSet.has(attachment.id);
 
-          if (attachment.file_type === 'image') {
-            const state = imageStates[attachment.id] || DEFAULT_IMAGE_STATE;
-            // Preview is only meaningful once the image has finished loading successfully —
-            // don't open the lightbox on a still-loading or errored thumbnail.
-            const canPreview = !isUploadingAttachment && !state.isLoading && !state.error;
-            // Safe non-null: every 'image' attachment is in imageAttachments, so the map always has it.
-            const imageIndex = imageIndexMap.get(attachment.id)!;
+        if (attachment.file_type === 'image') {
+          const state = imageStates[attachment.id] || DEFAULT_IMAGE_STATE;
+          // Preview is only meaningful once the image has finished loading successfully —
+          // don't open the lightbox on a still-loading or errored thumbnail.
+          const canPreview = !isUploadingAttachment && !state.isLoading && !state.error;
 
-            return (
-              <ThumbnailWrapper
-                key={attachment.id}
+          return (
+            <ThumbnailWrapper
+              key={attachment.id}
+              attachment={attachment}
+              onPreview={canPreview ? openLightbox : undefined}
+              large={large}
+            >
+              <ImageThumbnail
                 attachment={attachment}
-                onPreview={canPreview ? () => setPreviewIndex(imageIndex) : undefined}
-              >
-                <ImageThumbnail
-                  attachment={attachment}
-                  state={state}
-                  index={index}
-                  isUploading={isUploadingAttachment}
-                />
-              </ThumbnailWrapper>
-            );
-          }
+                state={state}
+                index={index}
+                isUploading={isUploadingAttachment}
+                large={large}
+              />
+            </ThumbnailWrapper>
+          );
+        }
 
-          if (attachment.file_type === 'pdf' || attachment.file_type === 'xlsx') {
-            return (
-              <ThumbnailWrapper
-                key={attachment.id}
-                attachment={attachment}
-                onDownload={handleDownload}
-              >
-                <IconThumbnail attachment={attachment} isLoading={isUploadingAttachment} />
-              </ThumbnailWrapper>
-            );
-          }
+        if (attachment.file_type === 'pdf' || attachment.file_type === 'xlsx') {
+          return (
+            <ThumbnailWrapper
+              key={attachment.id}
+              attachment={attachment}
+              onDownload={handleDownload}
+            >
+              <IconThumbnail attachment={attachment} isLoading={isUploadingAttachment} />
+            </ThumbnailWrapper>
+          );
+        }
 
-          return null;
-        })}
-      </div>
-      <ImagePreviewModal
-        isOpen={previewIndex !== null}
-        onClose={handleClosePreview}
-        attachments={imageAttachments}
-        imageStates={imageStates}
-        currentIndex={previewIndex ?? 0}
-        onIndexChange={setPreviewIndex}
-        onDownload={handleDownload}
-      />
-    </>
+        return null;
+      })}
+    </div>
   );
 });

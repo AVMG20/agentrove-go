@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -88,14 +87,7 @@ func (m *Module) listChats(w http.ResponseWriter, r *http.Request) error {
 		where = append(where, "c.workspace_id = ?")
 		args = append(args, ws)
 	}
-	// Archived chats list only on their own (most recently archived first).
 	order := `(c.pinned_at IS NULL), c.pinned_at DESC, c.updated_at DESC`
-	if archived := httpx.QueryBool(r, "archived"); archived != nil && *archived {
-		where = append(where, "c.archived_at IS NOT NULL")
-		order = `c.archived_at DESC`
-	} else {
-		where = append(where, "c.archived_at IS NULL")
-	}
 	if pinned := httpx.QueryBool(r, "pinned"); pinned != nil {
 		if *pinned {
 			where = append(where, "c.pinned_at IS NOT NULL")
@@ -165,9 +157,9 @@ func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
 		Title  *string `json:"title"`
 		Pinned *bool   `json:"pinned"`
-		// Archived hides the chat from the lists until restored (or deleted
-		// after chatArchiveTTL).
-		Archived *bool `json:"archived"`
+		// Settled takes the chat out of the sidebar's main list until its
+		// next turn; false brings it back as if just used.
+		Settled *bool `json:"settled"`
 		// ProfileID switches an empty thread's profile; once it has messages
 		// the profile is fixed (the client opens a new thread instead).
 		ProfileID *string `json:"profile_id"`
@@ -176,8 +168,13 @@ func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	now := db.Now()
+	// Settling isn't activity: the chat keeps its place by age.
+	updated := now
+	if body.Settled != nil && *body.Settled {
+		updated = c.UpdatedAt
+	}
 	sets := []string{"updated_at = ?"}
-	args := []any{now}
+	args := []any{updated}
 	if body.Title != nil {
 		if *body.Title == "" || len(*body.Title) > 255 {
 			return httpx.Unprocessable("title must be 1-255 characters")
@@ -219,16 +216,17 @@ func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
 			args = append(args, nil)
 		}
 	}
-	if body.Archived != nil {
-		sets = append(sets, "archived_at = ?")
-		if *body.Archived {
+	if body.Settled != nil {
+		sets = append(sets, "settled_at = ?")
+		if *body.Settled {
 			args = append(args, now)
 		} else {
 			args = append(args, nil)
 		}
 	}
-	// Rename/pin/archive isn't new content: keep an already-read chat read.
-	if !c.Unread {
+	// A rename or pin isn't new content: keep an already-read chat read.
+	// Settling one says it has been dealt with.
+	if !c.Unread || (body.Settled != nil && *body.Settled) {
 		sets = append(sets, "last_viewed_at = ?")
 		args = append(args, now)
 	}
@@ -273,36 +271,6 @@ func (m *Module) deleteChat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.NoContent(w)
-}
-
-// chatArchiveTTL is how long an archived chat stays restorable before
-// purgeArchived deletes it.
-const chatArchiveTTL = 90 * 24 * time.Hour
-
-// purgeArchived deletes the chats archived longer than chatArchiveTTL.
-func (m *Module) purgeArchived(ctx context.Context) {
-	rows, err := m.a.DB.QueryContext(ctx, `SELECT user_id, id FROM chats
-		WHERE archived_at IS NOT NULL AND archived_at < ? AND deleted_at IS NULL`, db.T(time.Now().Add(-chatArchiveTTL)))
-	if err != nil {
-		slog.Warn("list expired archived chats", "err", err)
-		return
-	}
-	byUser := map[string][]string{}
-	for rows.Next() {
-		var userID, id string
-		if err := rows.Scan(&userID, &id); err != nil {
-			rows.Close()
-			slog.Warn("list expired archived chats", "err", err)
-			return
-		}
-		byUser[userID] = append(byUser[userID], id)
-	}
-	rows.Close()
-	for userID, ids := range byUser {
-		if err := m.DeleteChats(ctx, userID, ids); err != nil {
-			slog.Warn("purge archived chats", "user", userID, "err", err)
-		}
-	}
 }
 
 func (m *Module) deleteAllChats(w http.ResponseWriter, r *http.Request) error {

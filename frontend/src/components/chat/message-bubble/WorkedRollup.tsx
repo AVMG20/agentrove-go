@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { use, useState } from 'react';
 import clsx from 'clsx';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/primitives/Button/Button';
+import { TraceOpenContext } from '@/contexts/TraceOpenContext';
 import { workedLabel } from './stepGroups';
 import styles from './WorkedRollup.module.scss';
 
@@ -13,7 +14,7 @@ interface WorkedRollupProps {
 
 // Completed-turn tool/thinking trace behind one header so the final answer leads.
 export function WorkedRollup({ durationMs, onExpand, children }: WorkedRollupProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(use(TraceOpenContext));
   const label = workedLabel(durationMs);
 
   return (

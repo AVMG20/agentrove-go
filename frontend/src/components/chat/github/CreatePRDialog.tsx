@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/primitives/Input/Input';
 import { Link } from '@/components/ui/primitives/Link/Link';
 import { Select } from '@/components/ui/primitives/Select/Select';
 import { Textarea } from '@/components/ui/primitives/Textarea/Textarea';
-import { useActiveChat } from '@/hooks/useActiveChat';
+import { useChatStore } from '@/store/chatStore';
 import { sandboxService } from '@/services/sandboxService';
 import { MAX_DIFF_LENGTH } from '@/config/constants';
 import { useGitBranchesQuery, useGitDiffQuery } from '@/hooks/queries/useSandboxQueries';
@@ -34,7 +34,7 @@ const DEFAULT_BASES = ['main', 'master', 'develop', 'trunk'];
 
 export function CreatePRDialog({ onClose }: CreatePRDialogProps) {
   const titleId = useId();
-  const currentChat = useActiveChat();
+  const currentChat = useChatStore((s) => s.currentChat);
   const sandboxId = currentChat?.sandbox_id ?? '';
   const worktreeCwd = currentChat?.worktree_cwd ?? undefined;
 

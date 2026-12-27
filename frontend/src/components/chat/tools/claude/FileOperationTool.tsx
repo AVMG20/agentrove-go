@@ -156,7 +156,7 @@ const FileOperationTool = memo(function FileOperationTool({
       const content = normalizeContent(tool.result);
       if (!content || tool.status !== 'completed') return null;
       const images = toImageAttachments(tool, filePath);
-      if (images.length > 0) return <AttachmentViewer attachments={images} />;
+      if (images.length > 0) return <AttachmentViewer attachments={images} large />;
       return <NumberedContent content={content} prefixPattern={CLAUDE_READ_LINE_PREFIX} />;
     }
 

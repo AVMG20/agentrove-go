@@ -1,0 +1,21 @@
+.mark {
+  display: inline-flex;
+  height: var(--space-4);
+  width: var(--space-4);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--folder-color) 18%, transparent);
+  // Two capitals in a 16px square: below the type scale's smallest step.
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--folder-color);
+}
+
+.icon {
+  height: var(--space-2-5);
+  width: var(--space-2-5);
+}

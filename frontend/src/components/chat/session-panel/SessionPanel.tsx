@@ -1,8 +1,24 @@
 import { memo, useEffect, useState, type ReactNode } from 'react';
-import { AppWindow, ExternalLink, Folder, GitBranch } from 'lucide-react';
+import {
+  AppWindow,
+  Check,
+  CloudUpload,
+  CornerLeftUp,
+  ExternalLink,
+  FileDiff,
+  Folder,
+  GitBranch,
+  GitPullRequest,
+  Pencil,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
+import { Spinner } from '@/components/ui/primitives/Spinner/Spinner';
+import { DiffTotals } from '@/components/git/DiffTotals';
+import { ProjectMark } from '@/components/layout/Sidebar/ProjectMark';
+import { pendingGitLabel, useCommitAndPush } from '@/hooks/useCommitAndPush';
+import { useIsChatWorking } from '@/hooks/useWorkingChatIds';
 import { ProviderIcon } from '@/components/ui/icons/ProviderIcon';
 import { useChatArtifactsQuery } from '@/hooks/queries/useArtifactQueries';
 import { useChatSubagentsQuery } from '@/hooks/queries/useSubagentQueries';
@@ -29,12 +45,6 @@ import { getContextUsageDisplay } from '@/utils/contextUsage';
 import { openExternalUrl } from '@/utils/openExternal';
 import { projectPath, tildePath } from '@/utils/box';
 import styles from './SessionPanel.module.scss';
-
-// Dialogs and view toggles act on the focused pane; the panel describes the
-// routed chat, so point them at the primary pane first.
-function focusPrimaryAgent() {
-  useUIStore.getState().focusTile('agent:primary');
-}
 
 function Section({
   title,
@@ -92,33 +102,37 @@ function ModelRow({
   );
 }
 
-function EnvironmentSection({
-  chat,
-  workspace,
-  branch,
-  children,
-}: {
-  chat: Chat;
-  workspace: Workspace | undefined;
-  branch: string | null;
-  children?: ReactNode;
-}) {
+// Where the thread runs: its project's folder (or worktree) and its model.
+function PlaceSection({ chat, workspace }: { chat: Chat; workspace: Workspace | undefined }) {
   const path = workspace ? projectPath(workspace, chat.worktree_cwd) : undefined;
   return (
-    <Section title="Environment">
+    <section className={styles.section}>
       {workspace && (
-        <Row icon={<Folder className={styles.glyph} />} hint={path}>
+        <Row
+          icon={
+            chat.no_project ? (
+              <Folder className={styles.glyph} />
+            ) : (
+              <ProjectMark
+                name={workspace.name}
+                icon={workspace.icon}
+                color={workspace.color}
+                className={styles.mark}
+              />
+            )
+          }
+          hint={path}
+        >
           {workspace.name}
           {path && <span className={styles.secondary}>{` · ${tildePath(path)}`}</span>}
         </Row>
       )}
-      {branch && (
-        <Row icon={<GitBranch className={styles.glyph} />} hint={branch}>
-          {branch}
-        </Row>
-      )}
-      {children}
-    </Section>
+      <ModelRow
+        chatId={chat.id}
+        sessionAgentKind={chat.session_agent_kind}
+        provider={chat.provider}
+      />
+    </section>
   );
 }
 
@@ -127,14 +141,8 @@ function ContextSection({ chat }: { chat: Chat }) {
   if (!contextUsage) return null;
   const { percentage, tone, label, tooltip } = getContextUsageDisplay(contextUsage);
   return (
-    <Section
-      title="Context"
-      action={
-        <FloatingTooltip content={tooltip} className={styles['context-value']}>
-          {label}
-        </FloatingTooltip>
-      }
-    >
+    <section className={clsx(styles.section, styles.context)}>
+      <span>Context</span>
       <div
         className={styles['context-track']}
         role="progressbar"
@@ -148,12 +156,15 @@ function ContextSection({ chat }: { chat: Chat }) {
           style={{ width: `${percentage}%` }}
         />
       </div>
-    </Section>
+      <FloatingTooltip content={tooltip} className={styles['context-value']}>
+        {label}
+      </FloatingTooltip>
+    </section>
   );
 }
 
 // Only shown once the agent has published something from this chat. A row
-// opens the artifact beside the chat (again: closes it); a modified click, like
+// shows the artifact in place of the chat (again: goes back); a modified click, like
 // any link, opens the standalone page.
 function ArtifactsSection({ chatId }: { chatId: string }) {
   const { data: published } = useChatArtifactsQuery(chatId);
@@ -191,24 +202,42 @@ function ArtifactsSection({ chatId }: { chatId: string }) {
 // Rows past this fold behind "Show N more"; a busy thread can run dozens.
 const SUBAGENTS_SHOWN = 5;
 
-// Only shown while a subagent in this chat is running; finished ones drop out
-// (their panes stay reachable from the in-chat agent card). A row opens the
-// subagent's pane next to the chat; clicking it again closes it.
+// The thread's subagents, those at work first. A row shows the subagent in
+// place of the chat; the one on screen leads back.
 function SubagentsSection({ chatId }: { chatId: string }) {
-  const { data: allSubagents } = useChatSubagentsQuery(chatId);
+  const { data: subagents = [] } = useChatSubagentsQuery(chatId);
   const openId = useOpenSubagentId(chatId);
   const modelMap = useModelMap();
   const [showAll, setShowAll] = useState(false);
-  const subagents = allSubagents?.filter((s) => s.status === 'running') ?? [];
-  const now = useSecondTick(subagents.length > 0);
+  const running = subagents.filter((s) => s.status === 'running').length;
+  const now = useSecondTick(running > 0);
   if (subagents.length === 0) return null;
-  const shown = showAll ? subagents : subagents.slice(0, SUBAGENTS_SHOWN);
-  const hidden = subagents.length - shown.length;
+  const ordered = [...subagents].sort(
+    (a, b) => Number(b.status === 'running') - Number(a.status === 'running'),
+  );
+  const shown = showAll ? ordered : ordered.slice(0, SUBAGENTS_SHOWN);
+  const hidden = ordered.length - shown.length;
   return (
     <Section
       title="Subagents"
-      action={<span className={styles.count}>{subagents.length} running</span>}
+      action={running > 0 && <span className={styles.count}>{running} running</span>}
     >
+      {openId && (
+        <Button
+          variant="unstyled"
+          type="button"
+          className={styles['thread-row']}
+          onClick={() => {
+            useUIStore.getState().setSessionSheetOpen(false);
+            useUIStore.getState().showView('agent');
+          }}
+        >
+          <span className={styles['row-icon']}>
+            <CornerLeftUp className={styles.glyph} />
+          </span>
+          <span className={styles['row-text']}>Main thread</span>
+        </Button>
+      )}
       {shown.map((subagent) => (
         <SubagentRow
           key={subagent.id}
@@ -222,8 +251,9 @@ function SubagentsSection({ chatId }: { chatId: string }) {
           }}
         />
       ))}
-      {subagents.length > SUBAGENTS_SHOWN && (
+      {ordered.length > SUBAGENTS_SHOWN && (
         <Button
+          data-keep-open
           variant="unstyled"
           type="button"
           className={styles['more-button']}
@@ -237,50 +267,41 @@ function SubagentsSection({ chatId }: { chatId: string }) {
 }
 
 function openDiff(chatId: string, mode: DiffMode) {
-  focusPrimaryAgent();
   useUIStore.setState({ pendingDiffMode: { chatId, mode } });
-  useUIStore.getState().toggleView('diff', false);
+  useUIStore.getState().setSessionSheetOpen(false);
+  useUIStore.getState().showView('diff');
 }
 
 function ChangesRow({
   label,
   totals,
   onOpen,
-  action,
 }: {
   label: string;
   totals: GitDiffTotals;
   onOpen: () => void;
-  action: ReactNode;
 }) {
   return (
-    <div className={styles['changes-row']}>
-      <Button
-        variant="unstyled"
-        type="button"
-        className={styles['diff-stats']}
-        onClick={onOpen}
-        aria-label={`Open ${label.toLowerCase()} diff`}
-      >
-        <span className={styles['changes-label']}>{label}</span>
-        <span className={styles['changes-numbers']}>
-          {(totals.additions > 0 || totals.deletions > 0) && (
-            <>
-              <span className={styles['stat-add']}>+{totals.additions}</span>
-              <span className={styles['stat-del']}>−{totals.deletions}</span>
-            </>
-          )}
-          <span className={styles.secondary}>
-            {totals.files_changed} {totals.files_changed === 1 ? 'file' : 'files'}
-          </span>
-        </span>
-      </Button>
-      {action}
-    </div>
+    <Button
+      variant="unstyled"
+      type="button"
+      className={styles['thread-row']}
+      onClick={onOpen}
+      aria-label={`Open ${label.toLowerCase()} changes`}
+    >
+      <span className={styles['row-icon']}>
+        <FileDiff className={styles.glyph} />
+      </span>
+      <span className={styles['row-text']}>
+        Changes <span className={styles.secondary}>{label}</span>
+      </span>
+      <DiffTotals totals={totals} />
+    </Button>
   );
 }
 
-function ChangesSection({
+// The branch, what of it isn't on the remote yet and one button to put it there.
+function GitSection({
   chatId,
   sandboxId,
   worktreeCwd,
@@ -293,6 +314,8 @@ function ChangesSection({
 }) {
   const { data: stats } = useGitDiffStatsQuery(sandboxId, worktreeCwd);
   const { mutate: fetchBase } = useGitFetchBaseMutation();
+  const { run, isRunning } = useCommitAndPush(sandboxId, worktreeCwd);
+  const isWorking = useIsChatWorking(chatId);
   // Fetching runs git in the box; just looking at a chat shouldn't wake a
   // stopped one, so wait until it runs anyway (the next turn).
   const { data: box } = useBoxQuery();
@@ -301,69 +324,106 @@ function ChangesSection({
     if (canFetch) fetchBase({ sandboxId, cwd: worktreeCwd });
   }, [fetchBase, sandboxId, worktreeCwd, canFetch]);
   const { openPR, mergedPR } = useBranchPullRequests(sandboxId, worktreeCwd, branch);
-  if (!stats) return null;
-  const hasUncommitted = stats.uncommitted.files_changed > 0;
-  // A PR only carries committed work, so the PR action belongs to the branch row.
-  const mergedAtHead = mergedPR && mergedPR.head.sha === stats.head_sha ? mergedPR : undefined;
+
+  const hasUncommitted = !!stats && stats.uncommitted.files_changed > 0;
+  const work = {
+    uncommitted: hasUncommitted,
+    unpushed: stats?.unpushed ?? 0,
+    hasRemote: !!stats?.has_remote,
+  };
+  const actionLabel = pendingGitLabel(work);
+  const mergedAtHead = mergedPR && mergedPR.head.sha === stats?.head_sha ? mergedPR : undefined;
   const linkedPR = openPR ?? mergedAtHead;
-  const showBranch = stats.branch.files_changed > 0 || !!linkedPR;
+  const hasBranchChanges = !!stats && stats.branch.files_changed > 0;
   return (
-    <Section title="Changes">
+    <section className={styles.section}>
+      <Row icon={<GitBranch className={styles.glyph} />} hint={branch}>
+        {branch}
+      </Row>
+      {actionLabel && (
+        <div className={styles.commit}>
+          <Button
+            variant="unstyled"
+            type="button"
+            className={styles['commit-main']}
+            disabled={isRunning || isWorking}
+            title={isWorking ? 'The agent is still working' : undefined}
+            onClick={() => run(work)}
+          >
+            <span className={styles['row-icon']}>
+              {isRunning ? <Spinner size="xs" /> : <CloudUpload className={styles.glyph} />}
+            </span>
+            {isRunning ? 'Working…' : actionLabel}
+          </Button>
+          {hasUncommitted && (
+            <FloatingTooltip content="Write the commit message yourself">
+              <Button
+                variant="unstyled"
+                type="button"
+                className={styles['commit-more']}
+                aria-label="Write the commit message yourself"
+                onClick={() => useUIStore.getState().setCreateCommitDialogOpen(true)}
+              >
+                <Pencil className={styles.glyph} />
+              </Button>
+            </FloatingTooltip>
+          )}
+        </div>
+      )}
       {hasUncommitted && (
         <ChangesRow
           label="Uncommitted"
           totals={stats.uncommitted}
           onOpen={() => openDiff(chatId, 'all')}
-          action={
-            <Button
-              variant="unstyled"
-              type="button"
-              className={styles['pr-button']}
-              onClick={() => {
-                focusPrimaryAgent();
-                useUIStore.getState().setCreateCommitDialogOpen(true);
-              }}
-            >
-              Commit
-            </Button>
-          }
         />
       )}
-      {showBranch && (
+      {hasBranchChanges && (
         <ChangesRow
-          label="Branch"
+          label="On this branch"
           totals={stats.branch}
           onOpen={() => openDiff(chatId, 'branch')}
-          action={
-            linkedPR ? (
-              <Button
-                variant="unstyled"
-                type="button"
-                className={styles['pr-button']}
-                onClick={() => openExternalUrl(linkedPR.html_url)}
-              >
-                PR #{linkedPR.number}
-                {!openPR && ' · Merged'}
-                <ExternalLink className={styles['pr-icon']} />
-              </Button>
-            ) : (
-              <Button
-                variant="unstyled"
-                type="button"
-                className={styles['pr-button']}
-                onClick={() => {
-                  focusPrimaryAgent();
-                  useUIStore.getState().setCreatePRDialogOpen(true);
-                }}
-              >
-                Create PR
-              </Button>
-            )
-          }
         />
       )}
-      {!hasUncommitted && !showBranch && <p className={styles.empty}>No changes</p>}
-    </Section>
+      {stats && !actionLabel && (
+        <Row icon={<Check className={styles.glyph} />}>
+          <span className={styles.secondary}>
+            {stats.has_remote ? 'Everything is pushed' : 'Everything is committed'}
+          </span>
+        </Row>
+      )}
+      {linkedPR ? (
+        <Button
+          variant="unstyled"
+          type="button"
+          className={styles['thread-row']}
+          onClick={() => openExternalUrl(linkedPR.html_url)}
+        >
+          <span className={styles['row-icon']}>
+            <GitPullRequest className={styles.glyph} />
+          </span>
+          <span className={styles['row-text']}>
+            Pull request #{linkedPR.number}
+            {!openPR && <span className={styles.secondary}> · Merged</span>}
+          </span>
+          <ExternalLink className={styles['external-icon']} />
+        </Button>
+      ) : (
+        hasBranchChanges &&
+        stats.has_remote && (
+          <Button
+            variant="unstyled"
+            type="button"
+            className={styles['thread-row']}
+            onClick={() => useUIStore.getState().setCreatePRDialogOpen(true)}
+          >
+            <span className={styles['row-icon']}>
+              <GitPullRequest className={styles.glyph} />
+            </span>
+            <span className={styles['row-text']}>Create a pull request</span>
+          </Button>
+        )
+      )}
+    </section>
   );
 }
 
@@ -375,7 +435,13 @@ interface SessionPanelProps {
 // Holds the panel's place while the chat loads, so the chat doesn't shift
 // sideways when the panel fills in.
 export function SessionPanelPlaceholder() {
-  return <aside className={styles.panel} aria-label="Session details" aria-busy />;
+  return (
+    <aside
+      className={clsx(styles.panel, styles['panel--loading'])}
+      aria-label="Session details"
+      aria-busy
+    />
+  );
 }
 
 export const SessionPanel = memo(function SessionPanel({ chat, workspace }: SessionPanelProps) {
@@ -384,24 +450,18 @@ export const SessionPanel = memo(function SessionPanel({ chat, workspace }: Sess
   const branch = branches?.is_git_repo ? branches.current_branch : null;
   return (
     <aside className={styles.panel} aria-label="Session details">
-      <EnvironmentSection chat={chat} workspace={workspace} branch={branch}>
-        <ModelRow
-          chatId={chat.id}
-          sessionAgentKind={chat.session_agent_kind}
-          provider={chat.provider}
-        />
-      </EnvironmentSection>
-      <ContextSection chat={chat} />
-      <SubagentsSection chatId={chat.id} />
-      <ArtifactsSection chatId={chat.id} />
+      <PlaceSection chat={chat} workspace={workspace} />
       {branch && (
-        <ChangesSection
+        <GitSection
           chatId={chat.id}
           sandboxId={chat.sandbox_id}
           worktreeCwd={worktreeCwd}
           branch={branch}
         />
       )}
+      <SubagentsSection chatId={chat.id} />
+      <ArtifactsSection chatId={chat.id} />
+      <ContextSection chat={chat} />
     </aside>
   );
 });

@@ -2,20 +2,45 @@
 @use '@/styles/globals/animations' as anim;
 @use '@/styles/globals/responsive' as responsive;
 
+// A card floating beside the conversation, as tall as what's in it.
 .panel {
   display: flex;
-  width: 280px;
+  width: 18rem;
+  max-height: calc(100% - var(--space-4));
   flex-shrink: 0;
+  align-self: flex-start;
   flex-direction: column;
-  gap: var(--space-6);
   overflow-y: auto;
-  border-left: 1px solid var(--theme-border);
-  padding: var(--space-4) var(--space-3);
+  scrollbar-width: thin;
+  margin: var(--space-1) var(--space-3) var(--space-3) 0;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-2xl);
+  background-color: var(--theme-surface-secondary);
+
+  // In the phone's bottom sheet, which is the card.
+  @include responsive.media('mobile') {
+    width: auto;
+    max-height: none;
+    align-self: stretch;
+    margin: 0;
+    border: 0;
+    background-color: transparent;
+  }
+}
+
+// Holds the place without a box that then grows.
+.panel--loading {
+  visibility: hidden;
 }
 
 .section {
   display: flex;
   flex-direction: column;
+  padding: var(--space-2);
+
+  & + & {
+    border-top: 1px solid var(--theme-border);
+  }
 }
 
 .section-header {
@@ -27,7 +52,8 @@
 }
 
 .section-title {
-  @include type.type-section-header;
+  @include type.type-meta(500);
+  color: var(--theme-text-tertiary);
 }
 
 .row,
@@ -42,6 +68,7 @@
 }
 
 .thread-row {
+  @include type.type-default;
   @include anim.transition-colors;
   width: 100%;
   text-align: left;
@@ -99,21 +126,29 @@
   color: var(--theme-text-quaternary);
 }
 
-.empty {
-  @include type.type-default;
-  padding: var(--space-1) var(--space-2);
+.mark {
+  // The row's icon column.
+  height: var(--space-4);
+  width: var(--space-4);
+}
+
+.section.context {
+  @include type.type-meta;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   color: var(--theme-text-tertiary);
 }
 
 .context-value {
-  @include type.type-meta(500);
   font-variant-numeric: tabular-nums;
   color: var(--theme-text-secondary);
 }
 
 .context-track {
-  margin: var(--space-1) var(--space-2);
-  height: var(--space-1-5);
+  height: var(--space-1);
+  flex: 1;
   overflow: hidden;
   border-radius: var(--radius-full);
   background-color: var(--theme-surface-active);
@@ -137,73 +172,49 @@
   }
 }
 
-.changes-row {
+// What's open and how to put it on the remote, the panel's one main action.
+.commit {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-right: var(--space-2);
-}
-
-.diff-stats {
-  @include anim.transition-colors;
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-0-5);
+  overflow: hidden;
+  gap: 1px;
+  margin-block: var(--space-1);
   border-radius: var(--radius-md);
-  padding: var(--space-1-5) var(--space-2);
-
-  @include responsive.hover {
-    background-color: var(--theme-surface-hover);
-  }
 }
 
-.changes-label {
-  @include type.type-meta;
-  color: var(--theme-text-tertiary);
-}
-
-.changes-numbers {
-  @include type.type-default;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-1-5);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-add {
-  color: var(--theme-success);
-}
-
-.stat-del {
-  color: var(--theme-error);
-}
-
-.pr-button {
-  @include anim.transition-colors;
+.commit-main,
+.commit-more {
   @include type.type-default(500);
+  @include anim.transition-colors;
   display: flex;
-  min-height: var(--space-7);
-  flex-shrink: 0;
+  min-height: var(--space-8);
   align-items: center;
-  gap: var(--space-1);
-  border-radius: var(--radius-md);
-  background-color: var(--theme-surface-tertiary);
-  padding-inline: var(--space-2-5);
+  gap: var(--space-2);
+  background-color: var(--theme-surface-active);
+  padding-inline: var(--space-2);
   color: var(--theme-text-primary);
 
   @include responsive.hover {
-    background-color: var(--theme-surface-active);
+    background-color: var(--theme-border-secondary);
+  }
+
+  &:disabled {
+    color: var(--theme-text-quaternary);
+  }
+
+  @include responsive.media('touch') {
+    min-height: var(--touch-target);
   }
 }
 
-.pr-icon {
+.commit-main {
+  flex: 1;
+}
+
+.external-icon {
   height: var(--space-3);
   width: var(--space-3);
+  flex-shrink: 0;
+  color: var(--theme-text-quaternary);
 }
 
 .more-button {

@@ -1,4 +1,5 @@
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import clsx from 'clsx';
 import { Undo2 } from 'lucide-react';
 import { UserMessageContent, AssistantMessageContent } from './MessageContent';
 import { MessageActions } from './MessageActions';
@@ -26,10 +27,46 @@ function MessageText({ children }: { children: ReactNode }) {
   return <div className={styles['message-text']}>{children}</div>;
 }
 
+// A long message starts folded: what was asked matters less than the answer
+// under it, which is what one scrolls for.
 export function UserBubble({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [isLong, setIsLong] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      // Behind another view: keep the fold as it was.
+      if (el.clientHeight === 0) return;
+      const folded = parseFloat(getComputedStyle(el).getPropertyValue('--folded-height'));
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      // Some slack, so folding always hides more than its button takes.
+      setIsLong(el.scrollHeight > (folded + 4) * rem);
+    });
+    // The content, whose height the fold doesn't change.
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
   return (
     <div className={styles['user-bubble']}>
-      <MessageText>{children}</MessageText>
+      <div
+        ref={ref}
+        className={clsx(styles['user-text'], isLong && !isOpen && styles['user-text--folded'])}
+      >
+        <MessageText>{children}</MessageText>
+      </div>
+      {isLong && (
+        <Button
+          variant="unstyled"
+          type="button"
+          className={styles['fold-button']}
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((open) => !open)}
+        >
+          {isOpen ? 'Show less' : 'Show more'}
+        </Button>
+      )}
     </div>
   );
 }

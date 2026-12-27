@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,6 +36,11 @@ type DiffStatsResponse struct {
 	Branch      DiffTotals `json:"branch"`
 	IsGitRepo   bool       `json:"is_git_repo"`
 	HeadSHA     *string    `json:"head_sha"`
+	// CurrentBranch is "" on a detached HEAD.
+	CurrentBranch string `json:"current_branch"`
+	HasRemote     bool   `json:"has_remote"`
+	// Unpushed counts the commits no remote branch has yet; 0 without a remote.
+	Unpushed int `json:"unpushed"`
 }
 
 type FetchBaseResponse struct {
@@ -230,14 +236,15 @@ func DiffStats(ctx context.Context, r *HostRepo) (DiffStatsResponse, error) {
 	// Untracked files repo-wide, relative to the top level, from any cwd.
 	untrackedAll := append(append([]string{}, untrackedCmd...), "--full-name", "--", ":/")
 	cmds := append([][]string{isRepoCmd, {"rev-parse", "--show-toplevel"}, {"rev-parse", "--verify", "-q", "HEAD"},
-		{"diff", "--numstat", "HEAD"}, untrackedAll}, detectBaseCmds()...)
+		{"diff", "--numstat", "HEAD"}, untrackedAll, {"symbolic-ref", "--short", "-q", "HEAD"}, {"remote"},
+		{"rev-list", "--count", "HEAD", "--not", "--remotes"}}, detectBaseCmds()...)
 	rs, err := r.RunBatch(ctx, r.Dir, cmds...)
 	if err != nil || !isRepoResult(rs[0]) {
 		return DiffStatsResponse{}, nil
 	}
 	top := r.topLevelFrom(rs[1])
 	out := DiffStatsResponse{IsGitRepo: true}
-	numstat := func(res Result, err error) string {
+	stdout := func(res Result, err error) string {
 		if err != nil || res.Exit != 0 {
 			return ""
 		}
@@ -249,9 +256,9 @@ func DiffStats(ctx context.Context, r *HostRepo) (DiffStatsResponse, error) {
 	}
 	if head != "" {
 		out.HeadSHA = &head
-		out.Uncommitted = SumNumstat(numstat(rs[3], nil))
+		out.Uncommitted = SumNumstat(stdout(rs[3], nil))
 	} else {
-		out.Uncommitted = SumNumstat(numstat(r.Run(ctx, "diff", "--numstat", emptyTree(ctx, r))))
+		out.Uncommitted = SumNumstat(stdout(r.Run(ctx, "diff", "--numstat", emptyTree(ctx, r))))
 	}
 	for _, f := range parseNulList(rs[4]) {
 		if strings.HasSuffix(f, "/") {
@@ -264,8 +271,13 @@ func DiffStats(ctx context.Context, r *HostRepo) (DiffStatsResponse, error) {
 		out.Uncommitted.FilesChanged++
 		out.Uncommitted.Additions += lines
 	}
-	if base := pickBase(rs[5:]); base != "" {
-		out.Branch = SumNumstat(numstat(branchDiff(ctx, r, base, "--numstat")))
+	out.CurrentBranch = strings.TrimSpace(stdout(rs[5], nil))
+	out.HasRemote = strings.TrimSpace(stdout(rs[6], nil)) != ""
+	if out.HasRemote {
+		out.Unpushed, _ = strconv.Atoi(strings.TrimSpace(stdout(rs[7], nil)))
+	}
+	if base := pickBase(rs[8:]); base != "" {
+		out.Branch = SumNumstat(stdout(branchDiff(ctx, r, base, "--numstat")))
 	}
 	return out, nil
 }

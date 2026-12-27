@@ -1,5 +1,5 @@
 import { useState, type Ref } from 'react';
-import { ArrowDown, ArrowUp, ChevronRight, Edit2, Palette, SquarePen, Trash2 } from 'lucide-react';
+import { ChevronRight, Edit2, Palette, SquarePen, Trash2 } from 'lucide-react';
 import { FolderAppearancePicker, type FolderAppearance } from './FolderAppearancePicker';
 import { SidebarMenu, SidebarMenuDivider, SidebarMenuItem } from './SidebarMenu';
 
@@ -9,9 +9,6 @@ interface WorkspaceContextMenuProps {
   appearance: FolderAppearance;
   // The project's name, heading the phone action sheet.
   name?: string;
-  // Reordering without dragging (touch, keyboard); absent at either end.
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
   onNewThread: () => void;
   onRename: () => void;
   onChangeAppearance: (change: Partial<FolderAppearance>) => void;
@@ -19,15 +16,13 @@ interface WorkspaceContextMenuProps {
   onClose?: () => void;
 }
 
-// Project folder menu (also opened from project badges in the flat list).
+// A project's menu, opened from one of its threads'.
 // "Icon & color" swaps the items for the preset picker in the same panel.
 export function WorkspaceContextMenu({
   ref,
   position,
   appearance,
   name,
-  onMoveUp,
-  onMoveDown,
   onNewThread,
   onRename,
   onChangeAppearance,
@@ -72,17 +67,6 @@ export function WorkspaceContextMenu({
       >
         Icon &amp; color…
       </SidebarMenuItem>
-      {(onMoveUp || onMoveDown) && <SidebarMenuDivider />}
-      {onMoveUp && (
-        <SidebarMenuItem icon={ArrowUp} onClick={onMoveUp}>
-          Move up
-        </SidebarMenuItem>
-      )}
-      {onMoveDown && (
-        <SidebarMenuItem icon={ArrowDown} onClick={onMoveDown}>
-          Move down
-        </SidebarMenuItem>
-      )}
       <SidebarMenuDivider />
       <SidebarMenuItem icon={Trash2} onClick={onDelete} danger>
         Delete project

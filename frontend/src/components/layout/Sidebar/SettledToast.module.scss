@@ -1,0 +1,18 @@
+@use '@/styles/globals/responsive' as responsive;
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.undo {
+  border-radius: var(--radius-sm);
+  padding: var(--space-1);
+  font-weight: 500;
+  color: var(--theme-accent);
+
+  @include responsive.hover {
+    text-decoration: underline;
+  }
+}

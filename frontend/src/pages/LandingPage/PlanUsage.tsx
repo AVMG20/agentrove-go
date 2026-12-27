@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import clsx from 'clsx';
 import { useAccountUsage } from '@/hooks/queries/useUsageQueries';
 import { useNow } from '@/hooks/useNow';
-import { clampPercent, summarizeWindow, windowKey, windowLabels } from '@/utils/planUsage';
+import { clampPercent, mainWindow, summarizeWindow } from '@/utils/planUsage';
 import type { UsageDevice } from '@/types/usage.types';
 import styles from './PlanUsage.module.scss';
 
@@ -47,66 +47,63 @@ const colorClass = (slot: number) => styles[`color--${(((slot - 1) % 5) + 5) % 5
 const formatPercent = (value: number) =>
   `${value < 10 && value > 0 ? value.toFixed(1) : Math.round(value)}%`;
 
-// What the account has left, per limit. A shared plan's week shows who used it:
-// one bar with a segment per person. Only for accounts that report usage.
+const WEEK_SECONDS = 7 * 24 * 3600;
+
+// What's left of the account's week, and on a shared plan who used the rest.
+// Only for accounts that report usage.
 export function PlanUsage({ profileId }: { profileId: string }) {
   const { usage } = useAccountUsage(profileId, Boolean(profileId));
   const people = useMemo(() => groupByPerson(usage?.devices ?? []), [usage?.devices]);
   const now = useNow(30_000);
-  if (usage?.status !== 'ok' || usage.windows.length === 0) return null;
+  const window = usage?.status === 'ok' ? mainWindow(usage.windows) : null;
+  if (!window) return null;
 
+  const { used, left, resetLabel, tone, rolledOver } = summarizeWindow(window, now);
+  const isWeek = window.window_seconds === WEEK_SECONDS;
+  const sharers = isWeek && !rolledOver ? people : [];
   return (
     <section className={styles.usage} aria-label="Plan usage">
-      {usage.windows.map((window) => {
-        const { used, resetLabel, tone } = summarizeWindow(window, now);
-        const { long, short } = windowLabels(window.window_seconds, window.name);
-        const sharers = short === 'wk' && !window.name ? people : [];
-        return (
-          <div key={windowKey(window)} className={styles.window}>
-            <div className={styles.row}>
-              <span className={styles.name}>{long}</span>
-              {resetLabel && <span>resets in {resetLabel}</span>}
-              <span className={styles.used}>{Math.round(used)}% used</span>
-            </div>
-            <div
-              className={styles.bar}
-              role="meter"
-              aria-label={`${long} usage`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(used)}
-            >
-              {sharers.length > 0 ? (
-                sharers.map((person) => (
-                  <span
-                    key={person.name}
-                    className={clsx(styles.segment, colorClass(person.color))}
-                    style={{ width: `${Math.min(100, person.used)}%` }}
-                  />
-                ))
-              ) : (
+      <div className={styles.head}>
+        <span className={clsx(styles.left, styles[`left--${tone}`])}>{left}%</span>
+        <span className={styles.caption}>{isWeek ? 'left this week' : 'left'}</span>
+        {resetLabel && <span className={styles.reset}>resets in {resetLabel}</span>}
+      </div>
+      {/* Reads like a tank: what's left on the left, eaten into from the right. */}
+      <div
+        className={styles.bar}
+        role="meter"
+        aria-label="Plan left"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={left}
+      >
+        <span className={clsx(styles.rest, styles[`rest--${tone}`])} />
+        {sharers.length > 0
+          ? [...sharers]
+              .reverse()
+              .map((person) => (
                 <span
-                  className={clsx(styles.segment, styles[`segment--${tone}`])}
-                  style={{ width: `${used}%` }}
+                  key={person.name}
+                  className={clsx(styles.segment, colorClass(person.color))}
+                  style={{ width: `${Math.min(100, person.used)}%` }}
+                  title={`${person.name} used ${formatPercent(person.used)}`}
                 />
-              )}
-            </div>
-            {sharers.length > 0 && (
-              <div className={styles.row}>
-                {sharers.map((person) => (
-                  <span key={person.name} className={styles.person}>
-                    <span className={clsx(styles.dot, colorClass(person.color))} />
-                    {person.name}
-                    <span className={clsx(person.blocked && styles.blocked)}>
-                      {formatPercent(person.used)}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
+              ))
+          : used > 0 && <span className={styles.segment} style={{ width: `${used}%` }} />}
+      </div>
+      {sharers.length > 0 && (
+        <ul className={styles.people} aria-label="Used by">
+          {sharers.map((person) => (
+            <li key={person.name} className={styles.person}>
+              <span aria-hidden className={clsx(styles.dot, colorClass(person.color))} />
+              {person.name}
+              <span className={clsx(styles.share, person.blocked && styles.blocked)}>
+                {formatPercent(person.used)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

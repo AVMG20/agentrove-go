@@ -6,7 +6,6 @@ import type { NotifyOptions } from '@/utils/notifications';
 
 const h = vi.hoisted(() => ({
   navigate: vi.fn(),
-  isMobile: { value: false },
   fetchNotificationsEnabled: vi.fn(async () => true),
   bumpAppBadge: vi.fn(async () => {}),
 }));
@@ -16,7 +15,6 @@ vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
   useNavigate: () => h.navigate,
 }));
-vi.mock('@/hooks/useIsMobile', () => ({ isMobileViewport: () => h.isMobile.value }));
 vi.mock('@/hooks/queries/useSettingsQueries', () => ({
   fetchNotificationsEnabled: h.fetchNotificationsEnabled,
 }));
@@ -25,8 +23,6 @@ vi.mock('@/utils/notifications', () => ({ bumpAppBadge: h.bumpAppBadge }));
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useBackgroundNotify } from './useBackgroundNotify';
-import { useUIStore } from '@/store/uiStore';
-import type { TileId } from '@/types/ui.types';
 
 const testQueryClient = new QueryClient();
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -46,31 +42,16 @@ function setRoute(path: string) {
   window.history.replaceState({}, '', path);
 }
 
-function setLayout(over: {
-  visibleLayout?: TileId[][];
-  focusedTile?: TileId | null;
-  splitChatIds?: string[];
-}) {
-  useUIStore.setState({
-    visibleLayout: [['agent:primary']],
-    focusedTile: null,
-    splitChatIds: [],
-    ...over,
-  });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
   setRoute('/');
-  h.isMobile.value = false;
   h.fetchNotificationsEnabled.mockResolvedValue(true);
   notify.mockResolvedValue(true);
-  setLayout({});
 });
 
 describe('useBackgroundNotify', () => {
-  it('suppresses while the target chat is painted in a focused window', async () => {
+  it('suppresses while the target chat is open in a focused window', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     setRoute('/chat/chat-1');
     const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
@@ -90,79 +71,7 @@ describe('useBackgroundNotify', () => {
     expect(notify).toHaveBeenCalledWith({ onClick: expect.any(Function) });
   });
 
-  it('notifies for a chat in a hidden split tab even when focused', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    setRoute('/chat/chat-1');
-    // chat-2 is bound to slot 1, but its tile is not in the visible layout.
-    setLayout({ visibleLayout: [['agent:primary']], splitChatIds: ['chat-2'] });
-    const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
-
-    result.current('chat-2', notify);
-    await flush();
-    expect(notify).toHaveBeenCalledTimes(1);
-  });
-
-  it('notifies from a route that mounts no tiles, whatever the persisted layout says', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    setRoute('/settings');
-    setLayout({ visibleLayout: [['agent:primary', 'agent:split-1']], splitChatIds: ['chat-2'] });
-    const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
-
-    result.current('chat-2', notify);
-    await flush();
-    expect(notify).toHaveBeenCalledTimes(1);
-  });
-
-  it('suppresses a split chat painted on the landing route', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    setRoute('/');
-    setLayout({ visibleLayout: [['agent:primary', 'agent:split-1']], splitChatIds: ['chat-2'] });
-    const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
-
-    result.current('chat-2', notify);
-    await flush();
-    expect(notify).not.toHaveBeenCalled();
-  });
-
-  it('suppresses a split chat that is painted on screen', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    setRoute('/chat/chat-1');
-    setLayout({ visibleLayout: [['agent:primary', 'agent:split-1']], splitChatIds: ['chat-2'] });
-    const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
-
-    result.current('chat-2', notify);
-    await flush();
-    expect(notify).not.toHaveBeenCalled();
-  });
-
-  it('on mobile only the focused tile counts as painted', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    h.isMobile.value = true;
-    setRoute('/chat/chat-1');
-    setLayout({
-      visibleLayout: [['agent:primary', 'agent:split-1']],
-      splitChatIds: ['chat-2'],
-      focusedTile: 'agent:primary',
-    });
-    const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
-
-    result.current('chat-2', notify);
-    await flush();
-    expect(notify).toHaveBeenCalledTimes(1);
-  });
-
-  it("suppresses when the chat's non-agent tile is painted (full-screen diff)", async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    setRoute('/chat/chat-1');
-    setLayout({ visibleLayout: [['diff']] });
-    const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
-
-    result.current('chat-1', notify);
-    await flush();
-    expect(notify).not.toHaveBeenCalled();
-  });
-
-  it('notifies for background chats, which are never painted as tiles', async () => {
+  it("notifies for a chat that isn't the open one", async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     setRoute('/chat/chat-1');
     const { result } = renderHook(() => useBackgroundNotify(), { wrapper });
@@ -217,14 +126,14 @@ describe('useBackgroundNotify', () => {
     expect(h.bumpAppBadge).not.toHaveBeenCalled();
   });
 
-  it('reads the live route even from closures that outlived their pane', async () => {
+  it('reads the live route even from closures that outlived their page', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     setRoute('/chat/chat-1');
     const { result, unmount } = renderHook(() => useBackgroundNotify(), { wrapper });
     const staleNotifyBackground = result.current;
     unmount();
 
-    // Pane gone, user navigated on; chat-1 is no longer painted anywhere.
+    // Page gone, user navigated on to another chat.
     setRoute('/chat/chat-2');
     staleNotifyBackground('chat-1', notify);
     await flush();

@@ -93,6 +93,8 @@ export const FindInChat = memo(function FindInChat({ messages, scrollerRef }: Fi
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.code !== 'KeyF') return;
       if (isTerminal(e.target)) return;
       if (useUIStore.getState().commandMenuOpen) return;
+      // Another view covers the chat: the browser's own find works there.
+      if (useUIStore.getState().view !== 'agent') return;
       e.preventDefault();
       setOpen(true);
       // Already open: re-select the query for immediate retyping

@@ -1,5 +1,4 @@
 import { ChevronRight, Search, SquarePen } from 'lucide-react';
-import clsx from 'clsx';
 import { useMatch, useNavigate } from 'react-router-dom';
 import { useUIStore } from '@/store/uiStore';
 import { Button } from '@/components/ui/primitives/Button/Button';
@@ -9,21 +8,20 @@ import { ViewSwitcher } from '@/components/layout/ViewSwitcher/ViewSwitcher';
 import { ChatTitle } from '@/components/layout/ChatTitle/ChatTitle';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { findSettingsSection } from '@/components/settings/settingsSections';
-import { folderColorClass, folderIcon } from '@/components/layout/Sidebar/folderAppearance';
+import { ProjectMark } from '@/components/layout/Sidebar/ProjectMark';
 import { useChatQuery } from '@/hooks/queries/useChatQueries';
 import { useWorkspacesList } from '@/hooks/queries/useWorkspaceQueries';
 import styles from './TitleBar.module.scss';
 
-// "project /" ahead of the desktop chat title, wearing the project's sidebar
-// folder icon and color. Reads the caches the sidebar already fills.
+// "project /" ahead of the desktop chat title, with the project's mark. Reads
+// the caches the sidebar already fills.
 function WorkspaceCrumb({ chatId }: { chatId: string }) {
   const { data: chat } = useChatQuery(chatId);
   const workspace = useWorkspacesList().find((w) => w.id === chat?.workspace_id);
   if (!workspace) return null;
-  const FolderIcon = folderIcon(workspace.icon);
   return (
-    <div className={clsx(styles.crumb, folderColorClass(workspace.color))}>
-      <FolderIcon aria-hidden className={styles['crumb-icon']} />
+    <div className={styles.crumb}>
+      <ProjectMark name={workspace.name} icon={workspace.icon} color={workspace.color} />
       <span className={styles['crumb-name']} title={workspace.name}>
         {workspace.name}
       </span>

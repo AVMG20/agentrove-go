@@ -1,0 +1,46 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
+@use '@/styles/globals/responsive' as responsive;
+
+.back {
+  @include type.type-default(500);
+  @include anim.transition-colors;
+  @include controls.focus-ring;
+  display: flex;
+  height: var(--space-8);
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+  border-radius: var(--radius-md);
+  background-color: var(--theme-surface-tertiary);
+  padding-inline: var(--space-2-5) var(--space-3);
+  color: var(--theme-text-primary);
+
+  @include responsive.active((active, hover)) {
+    background-color: var(--theme-surface-active);
+  }
+
+  // Phones: a round thumb target; the arrow says it.
+  @include responsive.media('mobile') {
+    height: var(--touch-target);
+    width: var(--touch-target);
+    justify-content: center;
+    border-radius: var(--radius-full);
+    padding: 0;
+  }
+}
+
+.icon {
+  height: var(--space-4);
+  width: var(--space-4);
+
+  @include responsive.media('mobile') {
+    height: var(--space-5);
+    width: var(--space-5);
+  }
+}
+
+.label {
+  @include responsive.hide('mobile');
+}

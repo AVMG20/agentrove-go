@@ -62,28 +62,6 @@ export function formatResetIn(ms: number): string {
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
-// The largest unit only ("4h", "6d", "48m"), for a phone's composer footer.
-export function formatResetInShort(ms: number): string {
-  return formatResetIn(ms).split(' ')[0];
-}
-
-export function describeUsageWindow(
-  label: string,
-  window: UsageWindow,
-  now: number = Date.now(),
-): string {
-  const used = `${Math.round(clampPercent(window.used_percent))}% used`;
-  const resetAt = resetAtMs(window);
-  if (resetAt == null) return `${label}: ${used}`;
-  if (resetAt <= now) return `${label}: ${used} · resets now`;
-  const when = new Date(resetAt).toLocaleString(undefined, {
-    weekday: resetAt - now > 24 * 60 * 60_000 ? 'short' : undefined,
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  return `${label}: ${used} · resets in ${formatResetIn(resetAt - now)} (${when})`;
-}
-
 // Tells apart windows of the same length (the plan's week and Fable's).
 export function windowKey(window: UsageWindow): string {
   return `${window.name ?? 'plan'}-${window.window_seconds}`;
@@ -102,7 +80,7 @@ export function nextResetMs(
   return next;
 }
 
-// Percent used and time to reset for one window, as of `now`.
+// Percent used and left, and time to reset for one window, as of `now`.
 export function summarizeWindow(window: UsageWindow, now: number) {
   const resetAt = resetAtMs(window);
   // The window rolled over since the last fetch; a refetch is already scheduled.
@@ -110,5 +88,19 @@ export function summarizeWindow(window: UsageWindow, now: number) {
   const used = rolledOver ? 0 : clampPercent(window.used_percent);
   const resetIn = resetAt != null && !rolledOver ? resetAt - now : null;
   const resetLabel = resetIn != null ? formatResetIn(resetIn) : null;
-  return { used, rolledOver, resetIn, resetLabel, tone: usageTone(used) };
+  // Of the rounded use, so the two always add up to 100.
+  const left = 100 - Math.round(used);
+  return { used, left, rolledOver, resetIn, resetLabel, tone: usageTone(used) };
+}
+
+// The window that paces a week of work: the plan's weekly limit, or the
+// longest one of a plan without it. Limits shorter than a day come and go.
+export function mainWindow(windows: UsageWindow[]): UsageWindow | null {
+  const DAY = 24 * 3600;
+  const plan = windows.filter((w) => !w.name && w.window_seconds >= DAY);
+  return (
+    plan.find((w) => w.window_seconds === 7 * DAY) ??
+    plan.sort((a, b) => b.window_seconds - a.window_seconds)[0] ??
+    null
+  );
 }

@@ -70,6 +70,7 @@ func (m *Module) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/git/restore-all", req(m.gitRestoreAll))
 	mux.HandleFunc("POST "+p+"/git/create-branch", req(m.gitCreateBranch))
 	mux.HandleFunc("GET "+p+"/git/remote-url", req(m.gitRemoteURL))
+	mux.HandleFunc("GET "+m.a.Cfg.APIPrefix+"/git/open-changes", req(m.gitOpenChanges))
 	mux.HandleFunc("GET "+p+"/search", req(m.search))
 	mux.HandleFunc("GET "+p+"/browser/ws", m.browserWS)
 	mux.HandleFunc("POST "+p+"/browser/reset", req(m.browserReset))

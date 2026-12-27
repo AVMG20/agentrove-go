@@ -1,6 +1,6 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { chatService } from '@/services/chatService';
-import type { Subagent } from '@/types/chat.types';
+import type { Subagent, SubagentSteps } from '@/types/chat.types';
 import { queryKeys } from './queryKeys';
 
 // Newest first, like the server.
@@ -31,8 +31,35 @@ export const useSubagentQuery = (
     retry: false,
   });
 
+// Its tool calls with their input and result, by id. Refetches ask only for
+// what changed, so following a subagent with big outputs stays cheap; a step
+// that didn't change keeps its identity.
+export const useSubagentStepsQuery = (chatId: string, subagentId: string, enabled: boolean) => {
+  const queryClient = useQueryClient();
+  const queryKey = queryKeys.subagentSteps(chatId, subagentId);
+  return useQuery<SubagentSteps>({
+    queryKey,
+    queryFn: async () => {
+      const known = queryClient.getQueryData<SubagentSteps>(queryKey);
+      const steps = new Map(known?.steps.map((step) => [step.id, step]));
+      let rev = known?.rev ?? 0;
+      let more = true;
+      while (more) {
+        const fresh = await chatService.getSubagentSteps(chatId, subagentId, rev);
+        for (const step of fresh.steps) steps.set(step.id, step);
+        ({ rev, more } = fresh);
+      }
+      return { steps: [...steps.values()], rev, more };
+    },
+    enabled,
+    // The merge above keeps identities; a deep compare of outputs is wasted.
+    structuralSharing: false,
+    retry: false,
+  });
+};
+
 // Applies a `subagent` chat event: the summary replaces the list entry and an
-// open pane refetches the detail (the server sends at most one event per
+// open view refetches the detail (the server sends at most one event per
 // subagent per flush, so this stays cheap).
 export function applySubagentEvent(queryClient: QueryClient, chatId: string, subagent: Subagent) {
   const listKey = queryKeys.subagents(chatId);
@@ -46,10 +73,12 @@ export function applySubagentEvent(queryClient: QueryClient, chatId: string, sub
     // catch up on its own.
     void queryClient.invalidateQueries({ queryKey: listKey });
   }
-  void queryClient.invalidateQueries({
-    queryKey: queryKeys.subagent(chatId, subagent.id),
-    refetchType: 'active',
-  });
+  for (const queryKey of [
+    queryKeys.subagent(chatId, subagent.id),
+    queryKeys.subagentSteps(chatId, subagent.id),
+  ]) {
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'active' });
+  }
 }
 
 export function useSubagentSummary(

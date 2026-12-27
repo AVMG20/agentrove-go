@@ -87,7 +87,7 @@ func (m *Module) dockerBrowser(ws *models.Workspace) (browserview.Box, string, e
 	if sb.Kind != sandbox.KindDocker {
 		return nil, "", fmt.Errorf("not a Docker box")
 	}
-	return &boxBrowser{sb: sb, idle: m.a.Cfg.BrowserIdleTTL}, sb.ID, nil
+	return &boxBrowser{sb: sb, idle: m.a.Cfg.BrowserIdleTTL, engine: m.a.Cfg.BrowserEngine}, sb.ID, nil
 }
 
 type viewerCount struct {
@@ -120,15 +120,19 @@ func (v *viewerCount) done(id string) {
 // for start/reset, and socat as a byte stream to the loopback CDP port (the
 // API can't connect to a box over the network).
 type boxBrowser struct {
-	sb   *sandbox.Sandbox
-	idle time.Duration
+	sb     *sandbox.Sandbox
+	idle   time.Duration
+	engine string
 }
 
 func (b *boxBrowser) launcher(ctx context.Context, cmd string) (string, error) {
 	res, err := b.sb.Exec(ctx, sandbox.ExecRequest{
-		Cmd:     []string{"agentrove-browser", cmd},
-		Cwd:     sandbox.ContainerHome,
-		Env:     map[string]string{"AGENTROVE_BROWSER_IDLE_SECONDS": strconv.Itoa(int(b.idle.Seconds()))},
+		Cmd: []string{"agentrove-browser", cmd},
+		Cwd: sandbox.ContainerHome,
+		Env: map[string]string{
+			"AGENTROVE_BROWSER_IDLE_SECONDS": strconv.Itoa(int(b.idle.Seconds())),
+			"AGENTROVE_BROWSER_ENGINE":       b.engine,
+		},
 		Timeout: 60 * time.Second,
 	})
 	if err != nil {

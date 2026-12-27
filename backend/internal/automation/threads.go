@@ -95,7 +95,7 @@ func httpStatus(err error) int {
 func isBusy(err error) bool { return httpStatus(err) == http.StatusConflict }
 
 // fireThread runs ev in the PR's thread, or starts the thread when it has
-// none yet or its chat was deleted. An archived thread is continued: starting
+// none yet or its chat was deleted. A settled thread is continued: starting
 // a turn restores it to the sidebar.
 func (s *Service) fireThread(ctx context.Context, x *Automation, t *prThread, ev *ActivityEvent) error {
 	if t != nil && t.chatID != nil {

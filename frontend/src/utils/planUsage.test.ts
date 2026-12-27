@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   USAGE_POLL_ACTIVE_MS,
   USAGE_POLL_IDLE_MS,
-  describeUsageWindow,
   formatResetIn,
+  mainWindow,
   nextResetMs,
+  summarizeWindow,
   usagePollInterval,
   usageTone,
   windowLabels,
@@ -49,14 +50,22 @@ describe('planUsage', () => {
     expect(nextResetMs([past, win(1, 'bogus')], NOW)).toBeNull();
   });
 
-  it('describes a window for the tooltip', () => {
-    const window = win(51.4, '2026-10-22T12:48:00Z');
-    expect(describeUsageWindow('5-hour limit', window, NOW)).toMatch(
-      /^5-hour limit: 51% used · resets in 48m \(/,
-    );
-    expect(describeUsageWindow('Weekly limit', win(3, null, 168 * HOUR), NOW)).toBe(
-      'Weekly limit: 3% used',
-    );
+  it('counts what is left, all of it once the window rolled over', () => {
+    expect(summarizeWindow(win(37.6, '2026-10-22T12:48:00Z'), NOW)).toMatchObject({
+      left: 62,
+      resetLabel: '48m',
+    });
+    expect(summarizeWindow(win(90, '2026-10-22T11:00:00Z'), NOW).left).toBe(100);
+    expect(summarizeWindow(win(140, null), NOW).left).toBe(0);
+  });
+
+  it('paces by the plan week, never by a model or hour limit', () => {
+    const week = win(3, null, 168 * HOUR);
+    const month = win(3, null, 30 * 24 * HOUR);
+    const fable = { ...week, name: 'fable' };
+    expect(mainWindow([win(1, null), week, fable, month])).toBe(week);
+    expect(mainWindow([win(1, null), month])).toBe(month);
+    expect(mainWindow([win(1, null), fable])).toBeNull();
   });
 
   it('names windows by their length', () => {

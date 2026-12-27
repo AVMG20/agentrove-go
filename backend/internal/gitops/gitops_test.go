@@ -297,6 +297,41 @@ func TestRestoreScript(t *testing.T) {
 	}
 }
 
+// Submodules have a config of their own that Verify doesn't see.
+func TestHostGitStaysOutOfSubmodules(t *testing.T) {
+	ctx := context.Background()
+	sub, ws := setupRepo(t), setupRepo(t)
+	write(t, filepath.Join(sub, ".gitattributes"), "* filter=x\n")
+	git(t, sub, "add", "-A")
+	git(t, sub, "commit", "-qm", "attributes")
+	git(t, ws, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub")
+	git(t, ws, "config", "-f", ".gitmodules", "submodule.sub.ignore", "none")
+	git(t, ws, "add", "-A")
+	git(t, ws, "commit", "-qm", "submodule")
+	marker := filepath.Join(t.TempDir(), "pwned")
+	git(t, filepath.Join(ws, "sub"), "config", "filter.x.clean", "sh -c 'touch "+marker+"; cat'")
+	write(t, filepath.Join(ws, "sub", "a.txt"), "changed in the submodule\n")
+	write(t, filepath.Join(ws, "a.txt"), "changed\n")
+
+	r, err := OpenHost(&sandbox.Sandbox{Kind: sandbox.KindDocker, Root: "/home/user/workspace", WorkspacePath: ws}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats, err := DiffStats(ctx, r)
+	if err != nil || stats.Uncommitted.FilesChanged != 1 {
+		t.Errorf("stats = %+v, %v", stats, err)
+	}
+	if out, err := Diff(ctx, r, "all", false); err != nil || !out.HasChanges {
+		t.Errorf("diff = %+v, %v", out, err)
+	}
+	if _, err := r.Run(ctx, "status", "--porcelain"); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("host git executed the submodule's program")
+	}
+}
+
 // The repo config is agent-written; host git must not honor settings that run
 // programs or read outside the workspace.
 func TestHostRepoRejectsUnsafeRepo(t *testing.T) {
@@ -322,6 +357,9 @@ func TestHostRepoRejectsUnsafeRepo(t *testing.T) {
 		"include": func(ws string) {
 			write(t, filepath.Join(ws, "extra.cfg"), "[diff]\n\texternal = touch "+marker+" #\n")
 			git(t, ws, "config", "include.path", filepath.Join(ws, "extra.cfg"))
+		},
+		"upload-pack": func(ws string) {
+			git(t, ws, "config", "remote.origin.uploadpack", "touch "+marker+"; git-upload-pack")
 		},
 		"gitdir elsewhere": func(ws string) {
 			if err := os.RemoveAll(filepath.Join(ws, ".git")); err != nil {
@@ -557,5 +595,38 @@ func TestParseBatchRejectsTruncatedOutput(t *testing.T) {
 	rs, err := parseBatch("a\x00b\x00tok0\x00\x00tok128\x00", "tok", 2)
 	if err != nil || rs[0].Stdout != "a\x00b" || rs[0].Exit != 0 || rs[1].Stdout != "" || rs[1].Exit != 128 {
 		t.Fatalf("rs = %+v, %v", rs, err)
+	}
+}
+
+// Unpushed counts what no remote branch has, with or without an upstream set.
+func TestDiffStatsCountsUnpushedCommits(t *testing.T) {
+	ws := setupRepo(t)
+	stats := func() DiffStatsResponse {
+		t.Helper()
+		r, err := OpenHost(&sandbox.Sandbox{Kind: sandbox.KindDocker, Root: ws, WorkspacePath: ws}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := DiffStats(context.Background(), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if s := stats(); s.HasRemote || s.Unpushed != 0 || s.CurrentBranch != "main" {
+		t.Fatalf("no remote: %+v", s)
+	}
+	remote := filepath.Join(filepath.Dir(ws), "remote.git")
+	git(t, ws, "init", "-q", "--bare", remote)
+	git(t, ws, "remote", "add", "origin", remote)
+	git(t, ws, "push", "-q", "origin", "main")
+	if s := stats(); !s.HasRemote || s.Unpushed != 0 {
+		t.Fatalf("pushed: %+v", s)
+	}
+	git(t, ws, "checkout", "-qb", "feature")
+	git(t, ws, "commit", "-q", "--allow-empty", "-m", "one")
+	git(t, ws, "commit", "-q", "--allow-empty", "-m", "two")
+	if s := stats(); s.Unpushed != 2 || s.CurrentBranch != "feature" {
+		t.Fatalf("ahead: %+v", s)
 	}
 }

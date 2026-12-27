@@ -116,7 +116,9 @@ func OpenHost(sb *sandbox.Sandbox, rel string) (*HostRepo, error) {
 		opts: []string{"-c", "safe.directory=*", "-c", "core.fsmonitor=false", "-c", "color.ui=false"},
 		// GIT_OPTIONAL_LOCKS=0 keeps `git status` from rewriting the index: the
 		// API may run as a different uid than the sandbox user.
-		env: append(os.Environ(), "GIT_DISCOVERY_ACROSS_FILESYSTEM=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"),
+		// GIT_NO_LAZY_FETCH: in a partial clone a mere diff fetches what is
+		// missing, through whatever upload-pack command the repo configures.
+		env: append(os.Environ(), "GIT_DISCOVERY_ACROSS_FILESYSTEM=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1"),
 	}
 	if sb.Kind == sandbox.KindDocker {
 		r.sb = sb
@@ -244,7 +246,7 @@ func (c *capBuffer) Write(p []byte) (int, error) {
 // unsafeConfigRE matches repo-local settings that make git run a program (or
 // read another tree) when it diffs or stats the work tree. The repo config is
 // written by the agent, and these commands run on the host, outside the box.
-var unsafeConfigRE = regexp.MustCompile(`^(include\.|includeif\.|core\.worktree$|diff\.external$|diff\..+\.(textconv|command)$|filter\..+\.(clean|smudge|process)$)`)
+var unsafeConfigRE = regexp.MustCompile(`^(include\.|includeif\.|core\.worktree$|diff\.external$|diff\..+\.(textconv|command)$|filter\..+\.(clean|smudge|process)$|remote\..+\.(uploadpack|vcs)$|core\.(sshcommand|gitproxy|alternaterefscommand)$|protocol\.|gpg\.)`)
 
 // unsafeConfigKey returns the first agent-controlled (local or worktree scope)
 // setting in `git config --list --show-scope -z` output that isn't safe on
@@ -305,6 +307,23 @@ func (r *HostRepo) Verify(ctx context.Context) error {
 	return nil
 }
 
+// hostArgs keeps git on the host out of submodules: their config is the
+// agent's too, isn't covered by Verify, and `diff` and `status` run its filters
+// to see whether a submodule is modified. These options win over the repo's own
+// submodule settings, which `-c` ones wouldn't.
+func hostArgs(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	switch args[0] {
+	case "diff":
+		return append([]string{"diff", "--ignore-submodules=dirty", "--submodule=short"}, args[1:]...)
+	case "status":
+		return append([]string{"status", "--ignore-submodules=dirty"}, args[1:]...)
+	}
+	return args
+}
+
 // RunIn executes git in dir with extra env entries. It runs inside the box
 // when it is up (race-free) and on the host otherwise (Verify-gated).
 func (r *HostRepo) RunIn(ctx context.Context, dir string, env []string, args ...string) (Result, error) {
@@ -316,7 +335,7 @@ func (r *HostRepo) RunIn(ctx context.Context, dir string, env []string, args ...
 	}
 	ctx, cancel := context.WithTimeout(ctx, hostGitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, r.opts...), args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, r.opts...), hostArgs(args)...)...)
 	cmd.Dir = dir
 	cmd.Env = append(append([]string{}, r.env...), env...)
 	stdout, stderr := &capBuffer{max: maxHostGitOutput}, &capBuffer{max: 1 << 20, drop: true}

@@ -5,7 +5,7 @@ import { BaseModal } from '@/components/ui/shared/BaseModal/BaseModal';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { Input } from '@/components/ui/primitives/Input/Input';
 import { Select } from '@/components/ui/primitives/Select/Select';
-import { useActiveChat } from '@/hooks/useActiveChat';
+import { useChatStore } from '@/store/chatStore';
 import { useGitBranchesQuery, useGitCreateBranchMutation } from '@/hooks/queries/useSandboxQueries';
 import styles from './CreateBranchDialog.module.scss';
 
@@ -15,7 +15,7 @@ interface CreateBranchDialogProps {
 
 export function CreateBranchDialog({ onClose }: CreateBranchDialogProps) {
   const titleId = useId();
-  const currentChat = useActiveChat();
+  const currentChat = useChatStore((s) => s.currentChat);
   const sandboxId = currentChat?.sandbox_id ?? '';
   const worktreeCwd = currentChat?.worktree_cwd ?? undefined;
   const { data: branchesData } = useGitBranchesQuery(sandboxId, !!sandboxId, worktreeCwd);

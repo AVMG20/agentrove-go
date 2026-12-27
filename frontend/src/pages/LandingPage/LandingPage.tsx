@@ -1,5 +1,4 @@
-import { useState, useRef, useMemo, useCallback, useEffect, ReactNode, Suspense } from 'react';
-import { lazyNamed } from '@/utils/lazyNamed';
+import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useMountEffect } from '@/hooks/useMountEffect';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -30,33 +29,19 @@ import { useSettingsQuery } from '@/hooks/queries/useSettingsQueries';
 import { ChatProvider } from '@/contexts/ChatContext';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { buildFileStructureFromSandboxFiles } from '@/utils/file';
-import { SplitViewContainer } from '@/components/ui/SplitViewContainer/SplitViewContainer';
+import { WorkspaceViews } from '@/components/layout/WorkspaceSurface/WorkspaceViews';
 import { CommandMenu } from '@/components/ui/command-menu/CommandMenu';
 import { useCommandMenu } from '@/hooks/useCommandMenu';
-import { viewLoadingFallback } from '@/components/ui/shared/ViewLoadingFallback/ViewLoadingFallback';
-import { PENDING_NEW_CHAT_KEY, type TileId } from '@/types/ui.types';
-import { tileIdToViewType } from '@/utils/tileHelpers';
+import { PENDING_NEW_CHAT_KEY } from '@/types/ui.types';
 import { useCurrentUserQuery } from '@/hooks/queries/useAuthQueries';
 import { useSidebarChatLists } from '@/hooks/queries/useSidebarChatLists';
 import { defaultWorkspaceId } from '@/utils/defaultWorkspace';
+import { OpenChanges } from './OpenChanges';
 import { PlanUsage } from './PlanUsage';
 import { RecentChats } from './RecentChats';
 import iconDark from '/brand/icon-dark.svg';
 import iconLight from '/brand/icon-white.svg';
 import styles from './LandingPage.module.scss';
-
-const ChangesView = lazyNamed(
-  () => import('@/components/sandbox/changes/ChangesView'),
-  'ChangesView',
-);
-const TerminalContainer = lazyNamed(
-  () => import('@/components/sandbox/terminal/Container/Container'),
-  'Container',
-);
-const BrowserTab = lazyNamed(
-  () => import('@/components/sandbox/browser/BrowserTab/BrowserTab'),
-  'BrowserTab',
-);
 
 const EXAMPLE_PROMPTS = [
   'Build a REST API with authentication',
@@ -207,8 +192,7 @@ export function LandingPage() {
 
   useMountEffect(() => {
     useChatStore.getState().setCurrentChat(null);
-    // Drop a prior chat's split layout so it doesn't stick on landing.
-    useUIStore.getState().resetWorkspace();
+    useUIStore.getState().enterChat(null);
     // Every new chat starts on the default model and effort; a pick made for one new chat
     // isn't carried over to the next.
     useModelStore.getState().clearNewChatModels();
@@ -293,120 +277,6 @@ export function LandingPage() {
     [selectedWorkspaceId, handleWorkspaceChange, isLoading, noProject],
   );
 
-  const renderView = useCallback(
-    (tileId: TileId, isVisible: boolean): ReactNode => {
-      switch (tileIdToViewType(tileId)) {
-        case 'agent':
-          return (
-            <div className={styles['agent-view']}>
-              <div className={styles['agent-panel']}>
-                <h1 className={styles.greeting}>
-                  <img src={iconDark} alt="" className={styles['logo--on-light']} />
-                  <img src={iconLight} alt="" className={styles['logo--on-dark']} />
-                  {greeting}
-                  {greetingName && `, ${greetingName}`}
-                </h1>
-
-                {landingProfile?.id && <PlanUsage profileId={landingProfile.id} />}
-
-                {composerSelectors}
-
-                <ChatInput
-                  message={message}
-                  setMessage={setMessage}
-                  onSubmit={handleNewChat}
-                  onAttach={handleFileAttach}
-                  attachedFiles={attachedFiles}
-                  isLoading={isLoading}
-                  showLoadingSpinner={true}
-                  selectedModelId={selectedModelId}
-                  onModelChange={selectModel}
-                  selectedProfileId={landingProfile?.id}
-                  onProfileChange={handleProfileChange}
-                  agentKind={agentKind}
-                  showBranch={false}
-                  showUsage={false}
-                />
-
-                <div className={styles['panel-below']}>
-                  {!isLoadingChats && recentChats.length === 0 && (
-                    <div className={styles['example-prompts']}>
-                      {EXAMPLE_PROMPTS.map((prompt) => (
-                        <Button
-                          key={prompt}
-                          type="button"
-                          variant="unstyled"
-                          onClick={() => setMessage(prompt)}
-                          className={styles['example-prompt']}
-                        >
-                          {prompt}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  {showRecents && (
-                    <RecentChats
-                      chats={recentChats}
-                      workspaceBadgeById={workspaceBadgeById}
-                      onChatSelect={handleChatSelect}
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        case 'diff':
-          return (
-            <Suspense fallback={viewLoadingFallback}>
-              <ChangesView chatId={undefined} sandboxId={selectedSandboxId} isVisible={isVisible} />
-            </Suspense>
-          );
-        case 'terminal':
-          // storageScope by sandbox (PTY keys); unmount on toggle — restore-on-mount keeps sessions.
-          return (
-            <Suspense fallback={viewLoadingFallback}>
-              <TerminalContainer
-                sandboxId={selectedSandboxId}
-                storageScope={selectedSandboxId ? `landing-${selectedSandboxId}` : undefined}
-                isVisible={isVisible}
-                panelKey={`tile-${tileId}`}
-              />
-            </Suspense>
-          );
-        case 'browser':
-          return (
-            <Suspense fallback={viewLoadingFallback}>
-              <BrowserTab sandboxId={selectedSandboxId} isVisible={isVisible} />
-            </Suspense>
-          );
-        default:
-          return null;
-      }
-    },
-    [
-      attachedFiles,
-      handleFileAttach,
-      handleNewChat,
-      handleChatSelect,
-      isLoading,
-      message,
-      selectModel,
-      selectedModelId,
-      landingProfile?.id,
-      handleProfileChange,
-      agentKind,
-      setMessage,
-      composerSelectors,
-      showRecents,
-      isLoadingChats,
-      recentChats,
-      workspaceBadgeById,
-      greeting,
-      greetingName,
-      selectedSandboxId,
-    ],
-  );
-
   return (
     <ChatProvider
       sandboxId={selectedSandboxId}
@@ -416,7 +286,68 @@ export function LandingPage() {
       personas={settings?.personas}
     >
       <div className={styles.surface}>
-        <SplitViewContainer renderView={renderView} />
+        <WorkspaceViews
+          sandboxId={selectedSandboxId}
+          terminalScope={selectedSandboxId && `landing-${selectedSandboxId}`}
+        >
+          <div className={styles['agent-view']}>
+            <div className={styles['agent-panel']}>
+              <h1 className={styles.greeting}>
+                <img src={iconDark} alt="" className={styles['logo--on-light']} />
+                <img src={iconLight} alt="" className={styles['logo--on-dark']} />
+                {greeting}
+                {greetingName && `, ${greetingName}`}
+              </h1>
+
+              {landingProfile?.id && <PlanUsage profileId={landingProfile.id} />}
+
+              {composerSelectors}
+
+              <ChatInput
+                message={message}
+                setMessage={setMessage}
+                onSubmit={handleNewChat}
+                onAttach={handleFileAttach}
+                attachedFiles={attachedFiles}
+                isLoading={isLoading}
+                showLoadingSpinner={true}
+                selectedModelId={selectedModelId}
+                onModelChange={selectModel}
+                selectedProfileId={landingProfile?.id}
+                onProfileChange={handleProfileChange}
+                agentKind={agentKind}
+                showBranch={false}
+                showUsage={false}
+              />
+
+              <div className={styles['panel-below']}>
+                <OpenChanges />
+                {!isLoadingChats && recentChats.length === 0 && (
+                  <div className={styles['example-prompts']}>
+                    {EXAMPLE_PROMPTS.map((prompt) => (
+                      <Button
+                        key={prompt}
+                        type="button"
+                        variant="unstyled"
+                        onClick={() => setMessage(prompt)}
+                        className={styles['example-prompt']}
+                      >
+                        {prompt}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                {showRecents && (
+                  <RecentChats
+                    chats={recentChats}
+                    workspaceBadgeById={workspaceBadgeById}
+                    onChatSelect={handleChatSelect}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        </WorkspaceViews>
       </div>
       <CommandMenu />
     </ChatProvider>

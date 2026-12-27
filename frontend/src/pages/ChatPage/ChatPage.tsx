@@ -1,94 +1,50 @@
-import { useEffect, useCallback, useRef, ReactNode } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { useParams, Navigate } from 'react-router-dom';
-import { useUIStore } from '@/store/uiStore';
-import { useChatStore } from '@/store/chatStore';
-import { useCommandMenu } from '@/hooks/useCommandMenu';
-import type { TileId } from '@/types/ui.types';
-import { splitSlotOfTile } from '@/utils/tileHelpers';
+import { useQueryClient } from '@tanstack/react-query';
 import { Chat as ChatComponent } from '@/components/chat/chat-window/Chat';
 import { ChatSessionOrchestrator } from '@/components/chat/chat-window/ChatSessionOrchestrator';
-import { AgentPane } from '@/components/chat/chat-window/AgentPane';
-import { useChatData } from '@/hooks/useChatData';
-import { useIsMobile } from '@/hooks/useIsMobile';
-import { useMountEffect } from '@/hooks/useMountEffect';
-import { useQueryClient } from '@tanstack/react-query';
-import { useChatQuery, markChatViewed } from '@/hooks/queries/useChatQueries';
-import { useSandboxFiles } from '@/hooks/useSandboxFiles';
-import { useWorkspacesList, useWorkspaceResourcesQuery } from '@/hooks/queries/useWorkspaceQueries';
-import { useSettingsQuery } from '@/hooks/queries/useSettingsQueries';
-import { ChatProvider } from '@/contexts/ChatContext';
 import {
   SessionPanel,
   SessionPanelPlaceholder,
 } from '@/components/chat/session-panel/SessionPanel';
-import {
-  WorkspaceSurface,
-  WorkspaceTile,
-} from '@/components/layout/WorkspaceSurface/WorkspaceSurface';
+import { WorkspaceSurface } from '@/components/layout/WorkspaceSurface/WorkspaceSurface';
+import { ChatProvider } from '@/contexts/ChatContext';
+import { markChatViewed } from '@/hooks/queries/useChatQueries';
+import { useSettingsQuery } from '@/hooks/queries/useSettingsQueries';
+import { useWorkspacesList, useWorkspaceResourcesQuery } from '@/hooks/queries/useWorkspaceQueries';
+import { useChatData } from '@/hooks/useChatData';
+import { useCommandMenu } from '@/hooks/useCommandMenu';
+import { useSandboxFiles } from '@/hooks/useSandboxFiles';
+import { useChatStore } from '@/store/chatStore';
+import { useUIStore } from '@/store/uiStore';
 
 export function ChatPage() {
   const { chatId } = useParams();
   useCommandMenu();
 
-  const splitChatIds = useUIStore((s) => s.splitChatIds);
-  const isMobile = useIsMobile();
-
   const { currentChat, fetchedMessages, hasFetchedMessages, messagesQuery } = useChatData(chatId);
 
-  // Share AgentPane's chat-query cache; also drive split close-on-error.
-  const splitQuery1 = useChatQuery(splitChatIds[0], {
-    enabled: !!splitChatIds[0],
-  });
-  const splitQuery2 = useChatQuery(splitChatIds[1], {
-    enabled: !!splitChatIds[1],
-  });
-  const splitQuery3 = useChatQuery(splitChatIds[2], {
-    enabled: !!splitChatIds[2],
-  });
-  useEffect(() => {
-    if (splitChatIds[0] && splitQuery1.isError) {
-      useUIStore.getState().closeSplitChat(splitChatIds[0]);
-    } else if (splitChatIds[1] && splitQuery2.isError) {
-      useUIStore.getState().closeSplitChat(splitChatIds[1]);
-    } else if (splitChatIds[2] && splitQuery3.isError) {
-      useUIStore.getState().closeSplitChat(splitChatIds[2]);
-    }
-  }, [splitChatIds, splitQuery1.isError, splitQuery2.isError, splitQuery3.isError]);
-
-  // Restore/stash per chat. Must run before split-rebuild below (else restore wipes it).
-  useMountEffect(() => {
-    if (chatId) useUIStore.getState().loadWorkspaceForChat(chatId);
-    return () => useUIStore.getState().stashWorkspace();
-  });
-
-  // Rebuild only if an agent tile is missing — keep compaction / full-screen layouts.
-  useEffect(() => {
-    if (chatId && splitChatIds.includes(chatId)) {
-      useUIStore.getState().closeSplitChat(chatId);
-      return;
-    }
-    if (!isMobile && splitChatIds.length > 0) {
-      const ui = useUIStore.getState();
-      const expectedAgentTiles = ['agent:split-1', 'agent:split-2', 'agent:split-3'] as const;
-      const isAgentTileMissing = splitChatIds.some(
-        (_, index) => !ui.openTabs.includes(expectedAgentTiles[index]),
-      );
-      if (isAgentTileMissing) ui.rebuildSplitLayout();
-    }
-  }, [chatId, isMobile, splitChatIds]);
+  // Before paint, so a chat never flashes the view another one was on.
+  useLayoutEffect(() => {
+    if (!chatId) return;
+    useUIStore.getState().enterChat(chatId);
+    // What was open belongs to the chat before.
+    return () => {
+      useUIStore.setState({
+        openedFile: null,
+        pendingDiffMode: null,
+        createCommitDialogOpen: false,
+        createPRDialogOpen: false,
+        createBranchDialogOpen: false,
+      });
+    };
+  }, [chatId]);
 
   const queryClient = useQueryClient();
   // Marks seen (last_viewed_at + clears sidebar unread).
   useEffect(() => {
     if (chatId) void markChatViewed(queryClient, chatId);
   }, [chatId, queryClient]);
-  useEffect(() => {
-    // Mobile keeps split ids but doesn't show panes — don't mark those seen.
-    if (!isMobile) {
-      for (const splitChatId of splitChatIds) void markChatViewed(queryClient, splitChatId);
-    }
-  }, [splitChatIds, isMobile, queryClient]);
-
   const { fileStructure } = useSandboxFiles(currentChat, chatId);
 
   const worktreeCwd = currentChat?.worktree_cwd ?? undefined;
@@ -99,56 +55,9 @@ export function ChatPage() {
 
   const { data: workspaceResources } = useWorkspaceResourcesQuery(currentChat?.workspace_id);
 
-  const prevChatIdForResetRef = useRef(chatId);
-
   useEffect(() => {
     useChatStore.getState().setCurrentChat(currentChat || null);
   }, [currentChat]);
-
-  if (prevChatIdForResetRef.current !== chatId) {
-    prevChatIdForResetRef.current = chatId;
-    const ui = useUIStore.getState();
-    if (chatId) ui.loadWorkspaceForChat(chatId);
-    if (chatId && ui.splitChatIds.includes(chatId)) {
-      ui.closeSplitChat(chatId);
-    }
-    useUIStore.setState({
-      openedFile: null,
-      pendingDiffMode: null,
-      createCommitDialogOpen: false,
-      createPRDialogOpen: false,
-      createBranchDialogOpen: false,
-      // Don't inherit prior chat's focus onto a same-id split tile.
-      focusedTile: null,
-      activeAgentTile: 'agent:primary',
-    });
-  }
-
-  const renderView = useCallback(
-    (tileId: TileId, isVisible: boolean): ReactNode => {
-      const slot = splitSlotOfTile(tileId);
-      const paneChatId = slot ? splitChatIds[slot - 1] : chatId;
-      const paneChat = slot
-        ? [splitQuery1.data, splitQuery2.data, splitQuery3.data][slot - 1]
-        : currentChat;
-      return (
-        <WorkspaceTile
-          tileId={tileId}
-          isVisible={isVisible}
-          chatId={paneChatId}
-          chat={paneChat}
-          agent={
-            tileId === 'agent:primary' ? (
-              <ChatComponent />
-            ) : (
-              paneChatId && <AgentPane chatId={paneChatId} />
-            )
-          }
-        />
-      );
-    },
-    [chatId, currentChat, splitChatIds, splitQuery1.data, splitQuery2.data, splitQuery3.data],
-  );
 
   if (!chatId) return <Navigate to="/" />;
 
@@ -171,7 +80,8 @@ export function ChatPage() {
         messagesQuery={messagesQuery}
       >
         <WorkspaceSurface
-          renderView={renderView}
+          chatId={chatId}
+          chat={currentChat}
           sessionPanel={
             currentChat ? (
               <SessionPanel chat={currentChat} workspace={currentWorkspace} />
@@ -179,7 +89,9 @@ export function ChatPage() {
               <SessionPanelPlaceholder />
             )
           }
-        />
+        >
+          <ChatComponent />
+        </WorkspaceSurface>
       </ChatSessionOrchestrator>
     </ChatProvider>
   );

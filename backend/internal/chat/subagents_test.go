@@ -3,10 +3,16 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"agentrove/internal/auth"
 	"agentrove/internal/claude"
+	"agentrove/internal/httpx"
+	"agentrove/internal/models"
 )
 
 func cliMsg(typ, parent string, blocks ...map[string]any) claude.Message {
@@ -250,5 +256,115 @@ func TestSubagentsPersistAndReconcile(t *testing.T) {
 	m.reconcileSubagents(ctx)
 	if err := d.QueryRow(`SELECT status FROM chat_subagents WHERE id = 'a1'`).Scan(&status); err != nil || status != subagentStopped {
 		t.Fatalf("reconciled status %q, %v", status, err)
+	}
+}
+
+// A subagent's view has every tool call in full, images included, and picks up
+// only what changed since it last asked.
+func TestSubagentStepsKeepInputAndResult(t *testing.T) {
+	m, d := newTestModule(t)
+	withApp(m, d)
+	ctx := context.Background()
+	type page struct {
+		Rev   int
+		More  bool
+		Steps []struct {
+			ID, Status string
+			ParentID   *string `json:"parent_id"`
+			Input      map[string]any
+			Result     any
+		}
+	}
+	get := func(since int) page {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?since=%d", since), nil)
+		r.SetPathValue("chat_id", testChat)
+		r.SetPathValue("subagent_id", "a1")
+		r = r.WithContext(auth.WithUser(r.Context(), &models.User{ID: testUser}))
+		w := httptest.NewRecorder()
+		httpx.Wrap(m.getSubagentSteps)(w, r)
+		var p page
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("steps: %d %v", w.Code, err)
+		}
+		return p
+	}
+
+	m.subs.handle(testChat, cliMsg("assistant", "", agentCall("a1", false)))
+	m.subs.handle(testChat, cliMsg("assistant", "a1", map[string]any{"type": "thinking", "thinking": "Tests first."},
+		map[string]any{"type": "tool_use", "id": "t1", "name": "Bash", "input": map[string]any{"command": "go test ./..."}}, agentCall("n1", false)))
+	m.subs.handle(testChat, cliMsg("assistant", "n1", map[string]any{"type": "tool_use", "id": "t2", "name": "Read", "input": map[string]any{"file_path": "/a"}}))
+	m.flushSubagents(ctx)
+	if s, _ := m.subs.get(testChat, "a1"); s.Activity[0].Kind != "thinking" || s.Activity[0].Text != "Tests first." {
+		t.Fatalf("activity = %+v", s.Activity)
+	}
+	first := get(0)
+	if len(first.Steps) != 3 || first.Steps[0].Input["command"] != "go test ./..." || first.Steps[0].Result != nil {
+		t.Fatalf("started = %+v", first)
+	}
+	if p := first.Steps[2].ParentID; p == nil || *p != "n1" || first.Steps[0].ParentID != nil {
+		t.Fatalf("nested step's parent = %v", p)
+	}
+
+	image := map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": strings.Repeat("A", maxStepString+10)}}
+	m.subs.handle(testChat, cliMsg("user", "a1", map[string]any{"type": "tool_result", "tool_use_id": "t1", "content": []any{
+		map[string]any{"type": "text", "text": strings.Repeat("é", maxStepString+10)}, image}}))
+	m.flushSubagents(ctx)
+	next := get(first.Rev)
+	if len(next.Steps) != 1 || next.Steps[0].ID != "t1" || next.Steps[0].Status != "completed" || next.Steps[0].Input["command"] != "go test ./..." {
+		t.Fatalf("changed = %+v", next.Steps)
+	}
+	blocks := next.Steps[0].Result.([]any)
+	text := blocks[0].(map[string]any)["text"].(string)
+	data := blocks[1].(map[string]any)["source"].(map[string]any)["data"].(string)
+	if len([]rune(text)) != maxStepString+1 || len(data) != maxStepString+10 {
+		t.Fatalf("text %d runes, image %d bytes", len([]rune(text)), len(data))
+	}
+	if last := get(next.Rev); len(last.Steps) != 0 || last.Rev != next.Rev {
+		t.Fatalf("nothing new = %+v", last)
+	}
+
+	// Big ones come in several replies.
+	big := strings.Repeat("A", stepsPage/2+1)
+	for i := range 5 {
+		id := fmt.Sprintf("b%d", i)
+		m.subs.handle(testChat, cliMsg("assistant", "a1", map[string]any{"type": "tool_use", "id": id, "name": "Read", "input": map[string]any{}}))
+		m.subs.handle(testChat, cliMsg("user", "a1", map[string]any{"type": "tool_result", "tool_use_id": id, "content": []any{
+			map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": big}}}}))
+	}
+	m.flushSubagents(ctx)
+	seen, pages := map[string]bool{}, 0
+	for p := (page{Rev: next.Rev, More: true}); p.More; pages++ {
+		p = get(p.Rev)
+		for _, s := range p.Steps {
+			seen[s.ID] = true
+		}
+	}
+	if len(seen) != 5 || pages != 3 {
+		t.Fatalf("%d steps in %d replies", len(seen), pages)
+	}
+
+	// Steps that can't be saved wait for the next flush.
+	m.subs.handle(testChat, cliMsg("assistant", "a1", map[string]any{"type": "tool_use", "id": "late", "name": "Read", "input": map[string]any{}}))
+	if _, err := d.Exec(`ALTER TABLE chat_subagent_steps RENAME TO away`); err != nil {
+		t.Fatal(err)
+	}
+	m.flushSubagents(ctx)
+	if _, err := d.Exec(`ALTER TABLE away RENAME TO chat_subagent_steps`); err != nil {
+		t.Fatal(err)
+	}
+	m.flushSubagents(ctx)
+	var saved int
+	if err := d.QueryRow(`SELECT COUNT(1) FROM chat_subagent_steps WHERE id = 'late'`).Scan(&saved); err != nil || saved != 1 {
+		t.Fatalf("late step saved %d times, %v", saved, err)
+	}
+
+	// They go with their chat.
+	if _, err := d.Exec(`DELETE FROM chats WHERE id = ?`, testChat); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.QueryRow(`SELECT COUNT(1) FROM chat_subagent_steps`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d steps left, %v", n, err)
 	}
 }

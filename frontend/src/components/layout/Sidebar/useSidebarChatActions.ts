@@ -8,13 +8,13 @@ import {
   useGenerateChatTitleMutation,
   useUpdateChatMutation,
   usePinChatMutation,
-  useArchiveChatMutation,
+  useSettleChatMutation,
 } from '@/hooks/queries/useChatQueries';
 import { useUIStore } from '@/store/uiStore';
-import { MAX_CHAT_PANES } from '@/types/ui.types';
 import { useChatStore } from '@/store/chatStore';
+import { useStreamStore } from '@/store/streamStore';
+import { showSettledToast } from './SettledToast';
 import { mutateWithToast, calculateDropdownPosition } from './sidebarHelpers';
-import { showArchivedToast } from './archiveToast';
 
 interface UseSidebarChatActionsParams {
   selectedChatId: string | null;
@@ -41,8 +41,7 @@ export function useSidebarChatActions({
   const updateChat = useUpdateChatMutation();
   const generateChatTitle = useGenerateChatTitleMutation();
   const pinChat = usePinChatMutation();
-  const archiveChat = useArchiveChatMutation();
-  const splitChatIds = useUIStore((state) => state.splitChatIds);
+  const { mutate: settleChat } = useSettleChatMutation();
 
   useMountEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -66,17 +65,16 @@ export function useSidebarChatActions({
       if (dropdownStateRef.current) setDropdown(null);
     };
 
-    scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
-    return () => scrollContainer.removeEventListener('scroll', handleScroll);
+    // Capture: scroll doesn't bubble, and the lists scroll inside this element.
+    const options = { passive: true, capture: true };
+    scrollContainer.addEventListener('scroll', handleScroll, options);
+    return () => scrollContainer.removeEventListener('scroll', handleScroll, options);
   });
 
   const onChatSelect = useCallback((chatId: string) => navigate(`/chat/${chatId}`), [navigate]);
 
-  // A plain click opens just that thread: it closes any split, including when
-  // the thread is already the main pane (otherwise the click did nothing).
   const handleChatSelect = useCallback(
     (chatId: string) => {
-      useUIStore.getState().closeSplitChat();
       onChatSelect(chatId);
       if (isMobile) {
         useUIStore.getState().setSidebarOpen(false);
@@ -84,36 +82,6 @@ export function useSidebarChatActions({
     },
     [onChatSelect, isMobile],
   );
-
-  const showSplitAffordance = !isMobile && selectedChatId != null;
-  const canOpenChatInSplit = useCallback(
-    (chatId: string) =>
-      showSplitAffordance &&
-      chatId !== selectedChatId &&
-      (splitChatIds.includes(chatId) || splitChatIds.length < MAX_CHAT_PANES - 1),
-    [selectedChatId, showSplitAffordance, splitChatIds],
-  );
-
-  const handleOpenInSplit = useCallback(
-    (chatId: string) => {
-      if (!canOpenChatInSplit(chatId)) {
-        onChatSelect(chatId);
-        return;
-      }
-      useUIStore.getState().openChatInSplit(chatId);
-    },
-    [canOpenChatInSplit, onChatSelect],
-  );
-
-  const handleDropdownOpenInSplit = useCallback(
-    (chatId: string) => {
-      handleOpenInSplit(chatId);
-      setDropdown(null);
-    },
-    [handleOpenInSplit],
-  );
-  const dropdownShowSplit = showSplitAffordance && dropdown?.chat.id !== selectedChatId;
-  const dropdownCanSplit = !!dropdown?.chat.id && canOpenChatInSplit(dropdown.chat.id);
 
   const handleDeleteChat = useCallback((chatId: string) => {
     setChatToDelete(chatId);
@@ -128,12 +96,6 @@ export function useSidebarChatActions({
         'Chat deleted successfully',
         'Failed to delete chat',
       );
-      const uiState = useUIStore.getState();
-      if (chatToDelete === selectedChatId) {
-        uiState.closeSplitChat();
-      } else if (uiState.splitChatIds.includes(chatToDelete)) {
-        uiState.closeSplitChat(chatToDelete);
-      }
       if (chatToDelete === selectedChatId) {
         navigate('/');
       }
@@ -236,35 +198,24 @@ export function useSidebarChatActions({
     [pinChat],
   );
 
-  // Optimistic: the thread leaves the sidebar at once and a failure puts it
-  // back. Archiving the open thread leaves it like a delete does; Undo restores
-  // it (and reopens it when it was open). mutateAsync, not mutate callbacks:
-  // those fire only for the latest call, and Undo is a second one.
-  const handleArchiveChat = useCallback(
-    (chat: Chat) => {
+  // Optimistic, and a click away from undone (Bring back), so it needs no toast.
+  const handleSettleChat = useCallback(
+    (chat: Chat, settled: boolean) => {
       setDropdown(null);
-      const wasOpen = chat.id === selectedChatId;
-      const uiState = useUIStore.getState();
-      if (wasOpen) {
-        uiState.closeSplitChat();
-        navigate('/');
-      } else if (uiState.splitChatIds.includes(chat.id)) {
-        uiState.closeSplitChat(chat.id);
-      }
-      const toastId = showArchivedToast(() => {
-        archiveChat
-          .mutateAsync({ chatId: chat.id, archived: false })
-          .catch((error: unknown) =>
-            toast.error(error instanceof Error ? error.message : 'Failed to restore thread'),
-          );
-        if (wasOpen) navigate(`/chat/${chat.id}`);
-      });
-      archiveChat.mutateAsync({ chatId: chat.id, archived: true }).catch((error: unknown) => {
-        toast.dismiss(toastId);
-        toast.error(error instanceof Error ? error.message : 'Failed to archive thread');
-      });
+      useStreamStore.getState().clearCompleted(chat.id);
+      settleChat(
+        { chatId: chat.id, settled },
+        {
+          onSuccess: () => {
+            if (settled) showSettledToast(() => settleChat({ chatId: chat.id, settled: false }));
+            else toast.dismiss('thread-settled');
+          },
+          onError: (error) =>
+            toast.error(error instanceof Error ? error.message : 'Failed to settle thread'),
+        },
+      );
     },
-    [archiveChat, selectedChatId, navigate],
+    [settleChat],
   );
 
   return {
@@ -275,15 +226,9 @@ export function useSidebarChatActions({
     setChatToDelete,
     chatToRename,
     setChatToRename,
-    showSplitAffordance,
-    canOpenChatInSplit,
-    dropdownShowSplit,
-    dropdownCanSplit,
     updateChat,
     generateChatTitle,
     handleChatSelect,
-    handleOpenInSplit,
-    handleDropdownOpenInSplit,
     handleDeleteChat,
     confirmDeleteChat,
     handleDropdownClick,
@@ -293,7 +238,7 @@ export function useSidebarChatActions({
     handleGenerateChatTitle,
     handleRegenerateTitle,
     handleTogglePin,
-    handleArchiveChat,
+    handleSettleChat,
   };
 }
 

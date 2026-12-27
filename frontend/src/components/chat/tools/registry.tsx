@@ -1,11 +1,15 @@
 import { lazy } from 'react';
 import type { ToolComponent } from '@/types/ui.types';
+import { UNKNOWN_STEP_TOOL } from '@/utils/subagentEvents';
+
 type ToolModuleLoader = () => Promise<{ default: ToolComponent }>;
 
 const toLazy = (loader: ToolModuleLoader): ToolComponent =>
   lazy(loader) as unknown as ToolComponent;
 
 const toolLoaders: Record<string, ToolModuleLoader> = {
+  [UNKNOWN_STEP_TOOL]: () =>
+    import('./common/TitleOnlyTool').then((m) => ({ default: m.TitleOnlyTool })),
   Agent: () => import('./claude/AgentTool').then((m) => ({ default: m.AgentTool })),
   WebSearch: () => import('./claude/WebSearch').then((m) => ({ default: m.WebSearch })),
   TodoWrite: () => import('./claude/TodoWrite').then((m) => ({ default: m.TodoWrite })),

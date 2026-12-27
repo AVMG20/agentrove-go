@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo } from 'react';
+import { Fragment, useEffect } from 'react';
 import { useMatch } from 'react-router-dom';
 import { PanelRight } from 'lucide-react';
 import clsx from 'clsx';
@@ -9,19 +9,20 @@ import {
   formatShortcut,
   SESSION_PANEL_SHORTCUT,
 } from '@/components/ui/command-menu/commandRegistry';
-import { isSessionPanelShown, useUIStore } from '@/store/uiStore';
+import { useUIStore } from '@/store/uiStore';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { isCoarsePointer } from '@/utils/device';
 import { useSettingsQuery } from '@/hooks/queries/useSettingsQueries';
 import { useChatArtifactsQuery } from '@/hooks/queries/useArtifactQueries';
-import { artifactTileFor, latestArtifact } from '@/hooks/useOpenArtifact';
-import { activeSplitSlot, VIEW_ICONS, VIEW_LABELS, viewTypeToTileId } from '@/utils/tileHelpers';
+import { latestArtifact } from '@/hooks/useOpenArtifact';
+import { VIEW_ICONS, VIEW_LABELS } from '@/utils/views';
 import type { ViewType } from '@/types/ui.types';
 
-const ArtifactIcon = VIEW_ICONS.artifact;
 import styles from './ViewSwitcher.module.scss';
 
-type SwitchableView = Exclude<ViewType, 'agent'>;
+const ArtifactIcon = VIEW_ICONS.artifact;
+
+type SwitchableView = Exclude<ViewType, 'agent' | 'subagent' | 'artifact'>;
 
 const SWITCHABLE_VIEWS: SwitchableView[] = ['diff', 'terminal', 'browser'];
 
@@ -36,19 +37,16 @@ const SESSION_PANEL_TOOLTIP = `Session panel · ${formatShortcut(SESSION_PANEL_S
 
 function viewTooltip(view: SwitchableView): string {
   const shortcut = VIEW_SHORTCUTS.get(view);
-  const label = shortcut ? `${VIEW_LABELS[view]} · ${shortcut}` : VIEW_LABELS[view];
-  return `${label} · ⇧-click or right-click to split`;
+  return shortcut ? `${VIEW_LABELS[view]} · ${shortcut}` : VIEW_LABELS[view];
 }
 
 export function ViewSwitcher() {
-  const activeAgentTile = useUIStore((s) => s.activeAgentTile);
-  const splitChatIds = useUIStore((s) => s.splitChatIds);
-  const visibleLayout = useUIStore((s) => s.visibleLayout);
-  const sessionPanelShown = useUIStore(isSessionPanelShown);
+  const shownView = useUIStore((s) => s.view);
+  const sessionPanelShown = useUIStore((s) => s.sessionPanelOpen);
   const isLandingPage = useMatch('/');
   const routeChatId = useMatch('/chat/:chatId')?.params.chatId;
   const isMobile = useIsMobile();
-  // Shortcut and split hints mean nothing on a phone, and a tap leaves the CSS
+  // Shortcut hints mean nothing on a phone, and a tap leaves the CSS
   // tooltip stuck open; the buttons keep their aria-labels.
   const showTooltips = !isMobile && !isCoarsePointer();
   // Hidden when the server runs no box browsers; shown until settings load.
@@ -57,37 +55,16 @@ export function ViewSwitcher() {
     ? SWITCHABLE_VIEWS
     : SWITCHABLE_VIEWS.filter((view) => view !== 'browser');
 
-  // Active state matches the tile toggleView() will act on (focused split pane).
-  const slot = activeSplitSlot(activeAgentTile, splitChatIds);
-  // Highlight = on screen; background-mounted views stay unlit (click surfaces).
-  const visibleSet = useMemo(() => new Set(visibleLayout.flat()), [visibleLayout]);
-
-  const artifactChatId = slot ? splitChatIds[slot - 1] : routeChatId;
-
   return (
     <div className={styles['view-switcher']}>
       <div className={styles.segment} role="group" aria-label="Workspace views">
         {views.map((view) => {
           const Icon = VIEW_ICONS[view];
-          const isActive = visibleSet.has(viewTypeToTileId(view, slot));
+          const isActive = shownView === view;
           const button = (
             <Button
               variant="unstyled"
-              // Left-click toggles full; shift/right-click splits beside the active pane.
-              onClick={(e) => {
-                if (e.shiftKey && !isMobile) {
-                  useUIStore.getState().addViewToSplit(view, 'row');
-                  return;
-                }
-                useUIStore.getState().toggleView(view, true);
-              }}
-              onContextMenu={(e) => {
-                // Splitting is a desktop layout; leave the native long-press menu
-                // alone on mobile, where the workspace is single-pane anyway.
-                if (isMobile) return;
-                e.preventDefault();
-                useUIStore.getState().addViewToSplit(view, 'row');
-              }}
+              onClick={() => useUIStore.getState().toggleView(view, true)}
               className={styles['view-button']}
               aria-label={`Toggle ${VIEW_LABELS[view]} view`}
               aria-pressed={isActive}
@@ -104,9 +81,8 @@ export function ViewSwitcher() {
             <Fragment key={view}>{button}</Fragment>
           );
         })}
-        {/* Same pane-scoping as the views: the focused split chat's artifacts. */}
-        {artifactChatId && !isMobile && (
-          <ArtifactButton chatId={artifactChatId} showTooltip={showTooltips} />
+        {routeChatId && !isMobile && (
+          <ArtifactButton chatId={routeChatId} showTooltip={showTooltips} />
         )}
       </div>
       {!isLandingPage && !isMobile && (
@@ -126,15 +102,13 @@ export function ViewSwitcher() {
   );
 }
 
-// Only there once the chat has published an artifact. Opens it beside the
-// chat; a dot marks a version the user hasn't had on screen yet.
+// Only there once the chat has published an artifact. Opens it in place of
+// the chat; a dot marks a version the user hasn't had on screen yet.
 function ArtifactButton({ chatId, showTooltip }: { chatId: string; showTooltip: boolean }) {
   const { data: artifacts } = useChatArtifactsQuery(chatId);
   const newest = latestArtifact(artifacts)?.updated_at;
   const seen = useUIStore((s) => s.artifactSeenByChat[chatId]);
-  const isActive = useUIStore((s) =>
-    s.visibleLayout.flat().includes(artifactTileFor(chatId, s.splitChatIds)),
-  );
+  const isActive = useUIStore((s) => s.view === 'artifact');
   // What's there on first load counts as seen; only later edits get the dot.
   useEffect(() => {
     if (artifacts && seen === undefined) {

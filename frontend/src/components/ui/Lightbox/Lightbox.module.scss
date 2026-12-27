@@ -1,0 +1,130 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/responsive' as responsive;
+
+// The whole window, black in either theme: the image is what counts. Tripled
+// class to outrank BaseModal's dialog and phone sheet rules in any CSS order.
+.lightbox.lightbox.lightbox {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: rgb(0 0 0 / 0.92);
+  padding: 0;
+  box-shadow: none;
+  color: rgb(255 255 255 / 0.85);
+  @include anim.fade-in(var(--duration-fast));
+}
+
+.stage {
+  position: absolute;
+  inset: calc(var(--space-12) + var(--safe-area-top)) 0 var(--device-safe-area-bottom);
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.image {
+  height: auto;
+  max-width: none;
+  flex-shrink: 0;
+  // Centers it, and unlike flex centering keeps an overflowing one reachable.
+  margin: auto;
+  border-radius: var(--radius-sm);
+  cursor: zoom-in;
+  user-select: none;
+
+  &--zoomed {
+    border-radius: 0;
+    cursor: zoom-out;
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.bar {
+  @include type.type-default;
+  position: absolute;
+  inset: var(--safe-area-top) var(--safe-area-right) auto var(--safe-area-left);
+  display: flex;
+  height: var(--space-12);
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+
+.filename {
+  @include type.type-overflow;
+  min-width: 0;
+}
+
+.counter {
+  flex-shrink: 0;
+  padding-left: var(--space-2);
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.button {
+  @include anim.transition-colors;
+  display: flex;
+  height: var(--space-8);
+  min-width: var(--space-8);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: inherit;
+
+  @include responsive.hover {
+    background-color: rgb(255 255 255 / 0.14);
+    color: rgb(255 255 255);
+  }
+
+  &:focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.7);
+    outline-offset: -2px;
+  }
+
+  @include responsive.media('touch') {
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+  }
+
+  svg {
+    height: var(--space-4);
+    width: var(--space-4);
+  }
+
+  &--scale {
+    min-width: var(--space-12);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.nav {
+  position: absolute;
+  top: 50%;
+  height: var(--space-10);
+  min-width: var(--space-10);
+  transform: translateY(-50%);
+  border-radius: var(--radius-full);
+  background-color: rgb(0 0 0 / 0.55);
+
+  &--previous {
+    left: var(--space-3);
+  }
+
+  &--next {
+    right: var(--space-3);
+  }
+}

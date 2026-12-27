@@ -78,9 +78,6 @@ export interface UserSettings {
   title_model_id: string;
   auto_compact_window: number;
   browser_tools_enabled: boolean;
-  // Workspace ids in the order the sidebar shows their thread folders; folders
-  // missing from it come first, most recent activity first.
-  sidebar_folder_order: string[] | null;
   // The name/email agents commit under; null keeps the box's ~/.gitconfig.
   git_author_name: string | null;
   git_author_email: string | null;

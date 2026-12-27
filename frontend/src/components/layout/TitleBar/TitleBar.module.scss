@@ -134,14 +134,6 @@
   color: var(--theme-text-tertiary);
 }
 
-.crumb-icon {
-  height: var(--space-3-5);
-  width: var(--space-3-5);
-  flex-shrink: 0;
-  // --folder-color: the project's folder color (folderAppearance.module.scss)
-  color: var(--folder-color, var(--theme-text-quaternary));
-}
-
 .crumb-name {
   @include type.type-overflow;
   min-width: 0;

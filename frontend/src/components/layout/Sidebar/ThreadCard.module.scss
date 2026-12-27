@@ -1,0 +1,207 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/responsive' as responsive;
+@use '@/styles/globals/controls' as controls;
+@use '@/styles/globals/state-classes' as state;
+
+.card {
+  @include anim.transition-colors(var(--duration-fast));
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  border-radius: var(--radius-lg);
+  // Opaque, for the actions laid over the card's corner.
+  background-color: var(--sidebar-surface);
+  padding: var(--space-2) var(--space-2-5);
+  cursor: pointer;
+
+  @include responsive.hover {
+    background-color: var(--theme-surface-hover);
+  }
+
+  &:global(.#{state.$state-active}) {
+    background-color: var(--theme-surface-active);
+  }
+}
+
+.top,
+.meta {
+  @include type.type-meta;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--theme-text-quaternary);
+}
+
+.project,
+.meta-text {
+  @include type.type-overflow;
+  min-width: 0;
+}
+
+.pin {
+  height: var(--space-3);
+  width: var(--space-3);
+  flex-shrink: 0;
+}
+
+.state {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+
+  &--blocked {
+    font-weight: 500;
+    color: var(--theme-warning);
+  }
+
+  &--done {
+    color: var(--theme-success);
+  }
+
+  &--working {
+    color: var(--theme-accent);
+  }
+}
+
+.title {
+  @include type.type-body;
+  @include controls.focus-ring;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+  border-radius: var(--radius-sm);
+  text-align: left;
+  color: var(--theme-text-secondary);
+
+  &--strong {
+    font-weight: 500;
+    color: var(--theme-text-primary);
+  }
+}
+
+.title-text {
+  @include type.type-overflow;
+  min-width: 0;
+}
+
+.unread {
+  height: 6px;
+  width: 6px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background-color: var(--theme-accent);
+}
+
+.meta-icon {
+  height: var(--space-3);
+  width: var(--space-3);
+  flex-shrink: 0;
+}
+
+.actions {
+  position: absolute;
+  right: var(--space-1-5);
+  bottom: var(--space-1-5);
+  display: flex;
+  border-radius: var(--radius-md);
+  background-color: inherit;
+  padding-left: var(--space-1);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.action {
+  @include anim.transition-colors;
+  @include controls.focus-ring;
+  display: flex;
+  height: var(--space-6);
+  width: var(--space-6);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--theme-text-tertiary);
+
+  @include responsive.hover {
+    background-color: var(--theme-surface-active);
+    color: var(--theme-text-primary);
+  }
+
+  svg {
+    height: var(--space-3-5);
+    width: var(--space-3-5);
+  }
+}
+
+@mixin revealed-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@mixin revealed {
+  .actions {
+    @include revealed-actions;
+  }
+}
+
+.card--revealed,
+.card:has(:focus-visible) {
+  @include revealed;
+}
+
+@include responsive.media('not-touch') {
+  .card:hover {
+    @include revealed;
+  }
+}
+
+// Touch: Settle is always there, a thumb away; a long press opens the options,
+// which the open thread also has a button for.
+@include responsive.media('touch') {
+  .card {
+    @include type.type-noselect;
+    padding-block: var(--space-2-5);
+    -webkit-touch-callout: none;
+
+    @include responsive.active((active)) {
+      &:not(:has([data-row-action]:active)) {
+        background-color: var(--theme-surface-hover);
+      }
+    }
+  }
+
+  .title {
+    @include type.type(1rem, 1.5rem);
+  }
+
+  .actions {
+    @include revealed-actions;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+  }
+
+  // As tall as the space under the title allows, or a tap on the title's end
+  // would settle the thread; wider to make up for it.
+  .action {
+    height: var(--space-8);
+    width: var(--space-12);
+    color: var(--theme-text-quaternary);
+
+    svg {
+      height: var(--space-5);
+      width: var(--space-5);
+    }
+  }
+
+  .card:not(:global(.#{state.$state-active})) .action--options {
+    display: none;
+  }
+}

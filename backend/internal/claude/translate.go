@@ -443,6 +443,9 @@ func resultValue(raw json.RawMessage) any {
 	return v
 }
 
+// ResultValue is a tool result the way the tool cards read it.
+func ResultValue(raw json.RawMessage) any { return resultValue(raw) }
+
 // ResultText flattens tool_result content to text.
 func ResultText(raw json.RawMessage) string {
 	switch v := resultValue(raw).(type) {

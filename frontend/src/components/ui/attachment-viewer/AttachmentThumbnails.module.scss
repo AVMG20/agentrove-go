@@ -12,6 +12,10 @@
     cursor: zoom-in;
   }
 
+  &--large {
+    max-width: 100%;
+  }
+
   @include responsive.hover {
     .download-wrap {
       opacity: 1;
@@ -154,4 +158,22 @@
   width: var(--space-10);
   border-radius: var(--radius-md);
   object-fit: cover;
+}
+
+// Readable where it stands: as wide as the column allows, and a page-long
+// screenshot shows its top.
+.image-wrap--large {
+  display: block;
+  max-width: 40rem;
+  max-height: 24rem;
+  overflow: hidden;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-lg);
+
+  .image {
+    height: auto;
+    width: auto;
+    max-width: 100%;
+    border-radius: 0;
+  }
 }

@@ -83,7 +83,7 @@ export const MARKDOWN_COMPONENTS: Components = {
       const url = children.trim();
       return (
         <div className={styles['image-paragraph']}>
-          <AttachmentViewer attachments={[createImageAttachment(url)]} />
+          <AttachmentViewer attachments={[createImageAttachment(url)]} large />
         </div>
       );
     }
@@ -203,7 +203,7 @@ export const MARKDOWN_COMPONENTS: Components = {
     }
 
     if (href && isImageUrl(href)) {
-      return <AttachmentViewer attachments={[createImageAttachment(href)]} />;
+      return <AttachmentViewer attachments={[createImageAttachment(href)]} large />;
     }
 
     return (
@@ -222,7 +222,7 @@ export const MARKDOWN_COMPONENTS: Components = {
 
   img: ({ src, alt, ...props }: ImageProps) => {
     if (src) {
-      return <AttachmentViewer attachments={[createImageAttachment(src, alt)]} />;
+      return <AttachmentViewer attachments={[createImageAttachment(src, alt)]} large />;
     }
 
     return <img className={styles.img} alt={alt || ''} loading="lazy" {...props} />;

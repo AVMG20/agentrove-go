@@ -1,31 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type {
-  ThemeState,
-  UIState,
-  UIActions,
-  SplitViewState,
-  SplitViewActions,
-  TileId,
-  AgentTileId,
-  SplitSlot,
-  WorkspaceLayout,
-} from '@/types/ui.types';
-import { MAX_CHAT_PANES } from '@/types/ui.types';
+import type { ThemeState, UIState, UIActions, ViewActions, ViewState } from '@/types/ui.types';
 import type { DiffMode } from '@/types/sandbox.types';
 import { isMobileViewport } from '@/hooks/useIsMobile';
-import {
-  activeSplitSlot,
-  isSplitTile,
-  paintedLayout,
-  splitSlotOfTile,
-  tileIdToViewType,
-  VIEW_LABELS,
-  viewTypeToTileId,
-} from '@/utils/tileHelpers';
 import { clearTerminalStorage } from '@/utils/terminal';
 import type { MenuMode } from '@/components/ui/command-menu/commandRegistry';
-import { EMPTY_SIDEBAR_FILTERS, type SidebarFilters } from '@/store/sidebarFilters';
 import { THEME_CYCLE, normalizeTheme } from '@/utils/theme';
 
 export const MIN_SIDEBAR_WIDTH = 220;
@@ -51,12 +30,15 @@ export interface ComposerSelection {
 type UIStoreState = ThemeState &
   Pick<UIState, 'sidebarOpen' | 'sidebarWidth'> &
   Pick<UIActions, 'setSidebarOpen' | 'setSidebarWidth'> &
-  SplitViewState &
-  SplitViewActions & {
-    // Persisted so reload keeps the narrowed sidebar view.
-    sidebarFilters: SidebarFilters;
-    setSidebarFilters: (filters: SidebarFilters) => void;
-    // Keys of collapsed sidebar sections and workspace folders — persisted.
+  ViewState &
+  ViewActions & {
+    // The sidebar's Settled list, closed until asked for — persisted.
+    // Whose threads the sidebar shows: a project's id, NO_PROJECT, or null for all.
+    projectFilter: string | null;
+    setProjectFilter: (project: string | null) => void;
+    settledOpen: boolean;
+    setSettledOpen: (open: boolean) => void;
+    // Keys of collapsed sidebar sections — persisted.
     sidebarCollapsed: string[];
     toggleSidebarCollapsed: (key: string) => void;
     commandMenuOpen: boolean;
@@ -87,31 +69,21 @@ type UIStoreState = ThemeState &
     addComposerSelection: (chatId: string, selection: ComposerSelection) => void;
     removeComposerSelection: (chatId: string, index: number) => void;
     clearComposerSelections: (chatId: string) => void;
-    // Subagent shown in each chat's subagent pane; session-only (an open pane
-    // without one lists the chat's subagents).
+    // Subagent each chat's subagent view is on; session-only.
     subagentByChat: Record<string, string>;
-    // Opens the subagent's pane next to the chat (null: the list of them), or
-    // closes it when it's already showing that.
-    toggleSubagent: (chatId: string, subagentId: string | null) => void;
-    // Artifact shown in each chat's artifact pane; persisted so a restored
-    // layout reopens the same one. Missing = the chat's most recently updated.
+    // Shows the subagent in place of the chat, or goes back when it's showing.
+    toggleSubagent: (chatId: string, subagentId: string) => void;
+    // Artifact each chat's artifact view is on; persisted so a reload reopens
+    // the same one. Missing = the chat's most recently updated.
     artifactByChat: Record<string, string>;
-    // Opens the artifact beside the chat (null: whichever it showed last), or
-    // closes the pane when it's already showing that.
+    // Shows the artifact in place of the chat (null: whichever it showed last),
+    // or goes back when it's showing.
     toggleArtifact: (chatId: string, artifactId: string | null) => void;
     // Newest artifact updated_at the user has had on screen, per chat; drives the
     // title bar dot. Session-only: absent means not looked at yet this session.
     artifactSeenByChat: Record<string, string>;
     markArtifactsSeen: (chatId: string, updatedAt: string) => void;
-    // The session panel steps aside while an artifact is on screen; this brings
-    // it back until the next artifact opens. Session-only.
-    sessionPanelOverride: boolean;
-    // Title bar button / shortcut: shows or hides the panel as currently painted.
     toggleSessionPanel: () => void;
-    // Pane size fractions by layout key (the tile ids involved), so each pairing
-    // keeps its own split — e.g. a wide artifact but an even diff.
-    paneSizes: Record<string, number[]>;
-    setPaneSizes: (key: string, sizes: number[]) => void;
     // Landing workspace sandbox for git shortcuts before a chat exists.
     workspaceSandboxId: string | null;
     setWorkspaceSandboxId: (sandboxId: string | null) => void;
@@ -122,154 +94,26 @@ const getInitialSidebarState = (): boolean => {
   return !isMobileViewport();
 };
 
-const isDesktop = (): boolean => typeof window !== 'undefined' && !isMobileViewport();
+// `projectFilter` for the threads that have no project.
+export const NO_PROJECT = 'none';
 
-// Remembered pane splits; oldest layouts drop off past this.
-const MAX_PANE_SIZE_ENTRIES = 40;
+// What an older version saved that no longer exists: the panes a chat could be
+// split into with their layouts, and the sidebar's filters and grouping.
+const RETIRED_KEYS = [
+  'secondaryChatId',
+  'splitChatIds',
+  'openTabs',
+  'visibleLayout',
+  'currentWorkspaceChatId',
+  'paneSizes',
+  'sidebarFilters',
+];
 
-type PaintState = Pick<UIStoreState, 'visibleLayout' | 'focusedTile'>;
-
-export function isArtifactOnScreen(state: PaintState, isMobile: boolean): boolean {
-  return paintedLayout(state.visibleLayout, state.focusedTile, isMobile)
-    .flat()
-    .some((tile) => tileIdToViewType(tile) === 'artifact');
-}
-
-// Desktop only (phones use the sheet): the panel yields its width to an open
-// artifact unless the user asked for it back.
-export function isSessionPanelShown(
-  state: PaintState & Pick<UIStoreState, 'sessionPanelOpen' | 'sessionPanelOverride'>,
-): boolean {
-  if (!isArtifactOnScreen(state, false)) return state.sessionPanelOpen;
-  return state.sessionPanelOverride;
-}
-
-function splitAgentTile(slot: SplitSlot): AgentTileId {
-  return `agent:split-${slot}`;
-}
-
-function splitSlotAt(index: number): SplitSlot {
-  if (index === 0) return 1;
-  if (index === 1) return 2;
-  return 3;
-}
-
-function agentTileFor(tileId: TileId): AgentTileId {
-  const slot = splitSlotOfTile(tileId);
-  return slot ? splitAgentTile(slot) : 'agent:primary';
-}
-
-function agentGridFor(paneCount: number): TileId[][] {
-  if (paneCount === 2) return [['agent:primary', 'agent:split-1']];
-  if (paneCount === 3) return [['agent:primary', 'agent:split-1', 'agent:split-2']];
-  if (paneCount === 4) {
-    return [
-      ['agent:primary', 'agent:split-1'],
-      ['agent:split-2', 'agent:split-3'],
-    ];
-  }
-  return [['agent:primary']];
-}
-
-function rebuildSplitGrid(
-  state: UIStoreState,
-  splitChatIds: string[],
-): Pick<UIStoreState, 'openTabs' | 'visibleLayout'> {
-  const visibleLayout = agentGridFor(1 + splitChatIds.length);
-  const agentTiles = visibleLayout.flat();
-  return {
-    openTabs: [...state.openTabs, ...agentTiles.filter((tile) => !state.openTabs.includes(tile))],
-    visibleLayout,
-  };
-}
-
-function filterLayout(layout: TileId[][], keep: (tileId: TileId) => boolean): TileId[][] {
-  return layout.map((row) => row.filter(keep)).filter((row) => row.length > 0);
-}
-
-function appendToLastRow(layout: TileId[][], tileId: TileId): TileId[][] {
-  if (layout.length === 0) return [[tileId]];
-  return layout.map((row, i) => (i === layout.length - 1 ? [...row, tileId] : row));
-}
-
-function lastVisibleTile(layout: TileId[][]): TileId {
-  const flat = layout.flat();
-  return flat[flat.length - 1];
-}
-
-// Persist without split-chat tiles so an all-split layout can't collapse empty.
-function ownTabs(openTabs: TileId[], visibleLayout: TileId[][]): WorkspaceLayout {
-  const layout = filterLayout(visibleLayout, (t) => !isSplitTile(t));
-  return {
-    openTabs: openTabs.filter((t) => !isSplitTile(t)),
-    visibleLayout: layout.length ? layout : [['agent:primary']],
-  };
-}
-
-function compactTileAfter(tileId: TileId, closedSlot: SplitSlot): TileId | null {
-  const slot = splitSlotOfTile(tileId);
-  if (!slot || slot < closedSlot) return tileId;
-  if (slot === closedSlot) return null;
-  return `${tileIdToViewType(tileId)}:split-${(slot - 1) as SplitSlot}`;
-}
-
-function compactLayout(layout: TileId[][], closedSlot: SplitSlot): TileId[][] {
-  return layout
-    .map((row) =>
-      row.map((tile) => compactTileAfter(tile, closedSlot)).filter((tile) => tile !== null),
-    )
-    .filter((row) => row.length > 0);
-}
-
-type LegacyPersistedUIState = Omit<
-  Partial<UIStoreState>,
-  'openTabs' | 'visibleLayout' | 'splitChatIds'
-> & {
-  secondaryChatId?: string | null;
-  openTabs?: string[];
-  visibleLayout?: string[][];
-};
-
-export function migrateUIState(persisted: unknown, version: number): unknown {
-  if (version !== 0 || !persisted || typeof persisted !== 'object') return persisted;
-  const stored = persisted as LegacyPersistedUIState;
-  const migrateTile = (tileId: string): TileId | null => {
-    if (tileId === 'agent:primary') return 'agent:primary';
-    if (tileId === 'diff' || tileId === 'terminal') return tileId;
-    if (tileId === 'agent:secondary') return 'agent:split-1';
-    if (tileId === 'diff:secondary') return 'diff:split-1';
-    if (tileId === 'terminal:secondary') return 'terminal:split-1';
-    return null;
-  };
-  const migrateTiles = (tileIds: string[]): TileId[] =>
-    tileIds.map(migrateTile).filter((tileId) => tileId !== null);
-  const { secondaryChatId, ...rest } = stored;
-  return {
-    ...rest,
-    splitChatIds: secondaryChatId ? [secondaryChatId] : [],
-    ...(stored.openTabs ? { openTabs: migrateTiles(stored.openTabs) } : {}),
-    ...(stored.visibleLayout
-      ? { visibleLayout: stored.visibleLayout.map(migrateTiles).filter((row) => row.length > 0) }
-      : {}),
-  };
-}
-
-// Saved layouts can name views that no longer exist (the code editor): drop those
-// tiles, and fall back to the chat when nothing else was open.
-function withoutUnknownTiles(stored: Partial<UIStoreState>): Partial<WorkspaceLayout> {
-  const isKnown = (tileId: TileId) => tileIdToViewType(tileId) in VIEW_LABELS;
-  const layout: Partial<WorkspaceLayout> = {};
-  if (stored.openTabs) {
-    const openTabs = stored.openTabs.filter(isKnown);
-    layout.openTabs = openTabs.includes('agent:primary')
-      ? openTabs
-      : ['agent:primary', ...openTabs];
-  }
-  if (stored.visibleLayout) {
-    const visibleLayout = filterLayout(stored.visibleLayout, isKnown);
-    layout.visibleLayout = visibleLayout.length > 0 ? visibleLayout : [['agent:primary']];
-  }
-  return layout;
+export function migrateUIState(persisted: unknown): unknown {
+  if (!persisted || typeof persisted !== 'object') return persisted;
+  return Object.fromEntries(
+    Object.entries(persisted).filter(([key]) => !RETIRED_KEYS.includes(key)),
+  );
 }
 
 export const useUIStore = create<UIStoreState>()(
@@ -290,8 +134,10 @@ export const useUIStore = create<UIStoreState>()(
         if (next === get().sidebarWidth) return;
         set({ sidebarWidth: next });
       },
-      sidebarFilters: EMPTY_SIDEBAR_FILTERS,
-      setSidebarFilters: (filters) => set({ sidebarFilters: filters }),
+      projectFilter: null,
+      setProjectFilter: (project) => set({ projectFilter: project }),
+      settledOpen: false,
+      setSettledOpen: (open) => set({ settledOpen: open }),
       sidebarCollapsed: [],
       toggleSidebarCollapsed: (key) => {
         const current = get().sidebarCollapsed;
@@ -308,30 +154,7 @@ export const useUIStore = create<UIStoreState>()(
       setPendingMenuMode: (mode) => set({ pendingMenuMode: mode }),
       sessionPanelOpen: getInitialSidebarState(),
       setSessionPanelOpen: (open) => set({ sessionPanelOpen: open }),
-      sessionPanelOverride: false,
-      toggleSessionPanel: () => {
-        const state = get();
-        if (!isArtifactOnScreen(state, false)) {
-          set({ sessionPanelOpen: !state.sessionPanelOpen, sessionPanelOverride: false });
-          return;
-        }
-        // Hiding beside an artifact is temporary: the panel returns when it closes.
-        if (isSessionPanelShown(state)) set({ sessionPanelOverride: false });
-        else set({ sessionPanelOverride: true, sessionPanelOpen: true });
-      },
-      paneSizes: {},
-      setPaneSizes: (key, sizes) =>
-        set((state) => {
-          const paneSizes = { ...state.paneSizes };
-          // Re-insert so the key counts as most recent when trimming.
-          delete paneSizes[key];
-          paneSizes[key] = sizes;
-          const keys = Object.keys(paneSizes);
-          for (const old of keys.slice(0, Math.max(0, keys.length - MAX_PANE_SIZE_ENTRIES))) {
-            delete paneSizes[old];
-          }
-          return { paneSizes };
-        }),
+      toggleSessionPanel: () => set((state) => ({ sessionPanelOpen: !state.sessionPanelOpen })),
       sessionSheetOpen: false,
       setSessionSheetOpen: (open) => set({ sessionSheetOpen: open }),
       createPRDialogOpen: false,
@@ -370,32 +193,12 @@ export const useUIStore = create<UIStoreState>()(
       subagentByChat: {},
       toggleSubagent: (chatId, subagentId) => {
         const state = get();
-        const splitIndex = state.splitChatIds.indexOf(chatId);
-        const slot = splitIndex >= 0 ? splitSlotAt(splitIndex) : null;
-        const tileId = viewTypeToTileId('subagent', slot);
-        // On a phone only the painted pane counts as showing.
-        const visible = paintedLayout(state.visibleLayout, state.focusedTile, !isDesktop())
-          .flat()
-          .includes(tileId);
-        if (visible && (state.subagentByChat[chatId] ?? null) === subagentId) {
-          get().removeTab(tileId);
+        if (state.view === 'subagent' && state.subagentByChat[chatId] === subagentId) {
+          state.showView('agent');
           return;
         }
-        const subagentByChat = { ...state.subagentByChat };
-        if (subagentId) subagentByChat[chatId] = subagentId;
-        else delete subagentByChat[chatId];
-        set({
-          subagentByChat,
-          openTabs: state.openTabs.includes(tileId) ? state.openTabs : [...state.openTabs, tileId],
-        });
-        if (visible) {
-          get().focusTile(tileId);
-        } else if (isDesktop()) {
-          set({ visibleLayout: appendToLastRow(state.visibleLayout, tileId) });
-          get().focusTile(tileId);
-        } else {
-          get().activateTab(tileId);
-        }
+        set({ subagentByChat: { ...state.subagentByChat, [chatId]: subagentId } });
+        state.showView('subagent');
       },
 
       artifactByChat: {},
@@ -409,48 +212,15 @@ export const useUIStore = create<UIStoreState>()(
       },
       toggleArtifact: (chatId, artifactId) => {
         const state = get();
-        const splitIndex = state.splitChatIds.indexOf(chatId);
-        const slot = splitIndex >= 0 ? splitSlotAt(splitIndex) : null;
-        const tileId = viewTypeToTileId('artifact', slot);
-        // On a phone only the painted pane counts as showing.
-        const visible = paintedLayout(state.visibleLayout, state.focusedTile, !isDesktop())
-          .flat()
-          .includes(tileId);
-        if (visible && (artifactId === null || state.artifactByChat[chatId] === artifactId)) {
-          get().removeTab(tileId);
+        const isShown =
+          state.view === 'artifact' &&
+          (artifactId === null || state.artifactByChat[chatId] === artifactId);
+        if (isShown) {
+          state.showView('agent');
           return;
         }
-        set({
-          artifactByChat: artifactId
-            ? { ...state.artifactByChat, [chatId]: artifactId }
-            : state.artifactByChat,
-          sessionPanelOverride: visible ? state.sessionPanelOverride : false,
-          openTabs: state.openTabs.includes(tileId) ? state.openTabs : [...state.openTabs, tileId],
-        });
-        if (visible) {
-          get().focusTile(tileId);
-        } else if (isDesktop()) {
-          // Beside the chat it belongs to, not wherever the last row ends.
-          const owner = agentTileFor(tileId);
-          const row = state.visibleLayout.findIndex((r) => r.includes(owner));
-          set({
-            visibleLayout:
-              row >= 0
-                ? state.visibleLayout.map((r, i) =>
-                    i === row
-                      ? [
-                          ...r.slice(0, r.indexOf(owner) + 1),
-                          tileId,
-                          ...r.slice(r.indexOf(owner) + 1),
-                        ]
-                      : r,
-                  )
-                : appendToLastRow(state.visibleLayout, tileId),
-          });
-          get().focusTile(tileId);
-        } else {
-          get().activateTab(tileId);
-        }
+        if (artifactId) set({ artifactByChat: { ...state.artifactByChat, [chatId]: artifactId } });
+        state.showView('artifact');
       },
 
       openedFile: null,
@@ -458,252 +228,42 @@ export const useUIStore = create<UIStoreState>()(
       closeFile: () => set({ openedFile: null }),
       pendingDiffMode: null,
 
-      openTabs: ['agent:primary'],
-      visibleLayout: [['agent:primary']],
-      splitChatIds: [],
-      activeAgentTile: 'agent:primary',
-      focusedTile: null,
-      layoutsByChat: {},
-      currentWorkspaceChatId: null,
+      view: 'agent',
+      viewChatId: null,
+      viewByChat: {},
 
-      activateTab: (tileId) => {
-        const state = get();
-        if (!state.openTabs.includes(tileId)) return;
-        set({
-          visibleLayout: [[tileId]],
-          focusedTile: tileId,
-          activeAgentTile: agentTileFor(tileId),
-        });
-      },
-
-      focusTile: (tileId) => {
-        if (get().focusedTile === tileId) return;
-        // activeAgentTile is always-defined coarsening of nullable focusedTile.
-        set({ focusedTile: tileId, activeAgentTile: agentTileFor(tileId) });
-      },
+      showView: (view) =>
+        set((state) => ({
+          view,
+          viewByChat: state.viewChatId
+            ? { ...state.viewByChat, [state.viewChatId]: view }
+            : state.viewByChat,
+        })),
 
       toggleView: (view, toggle) => {
         const state = get();
-        // Agent is never torn down; toggle closes split or re-focuses primary.
-        if (view === 'agent') {
-          if (toggle && state.splitChatIds.length > 0) get().closeSplitChat();
-          else get().activateTab('agent:primary');
-          return;
-        }
-        const slot = activeSplitSlot(state.activeAgentTile, state.splitChatIds);
-        const tileId = viewTypeToTileId(view, slot);
-        // Mobile: one view; re-tap returns to agent.
-        if (!isDesktop()) {
-          const target =
-            toggle && state.visibleLayout[0]?.[0] === tileId ? 'agent:primary' : tileId;
-          // Keep agent:primary in openTabs so activateTab can switch back.
-          set({
-            openTabs: target === 'agent:primary' ? ['agent:primary'] : ['agent:primary', target],
-            visibleLayout: [[target]],
-            focusedTile: target,
-            activeAgentTile: agentTileFor(target),
-          });
-          return;
-        }
-        if (state.openTabs.includes(tileId)) {
-          // Toggle by visibility: on-screen closes; background resurfaces.
-          if (toggle && state.visibleLayout.flat().includes(tileId)) get().removeTab(tileId);
-          else get().activateTab(tileId);
-        } else {
-          set({ openTabs: [...state.openTabs, tileId] });
-          get().activateTab(tileId);
-        }
+        state.showView(toggle && state.view === view ? 'agent' : view);
       },
 
-      addViewToSplit: (view, direction) => {
+      enterChat: (chatId) => {
         const state = get();
-        const slot = activeSplitSlot(state.activeAgentTile, state.splitChatIds);
-        const tileId = viewTypeToTileId(view, slot);
-        // Already visible → focus only; else row = beside last, column = new row.
-        const visibleLayout = state.visibleLayout.flat().includes(tileId)
-          ? state.visibleLayout
-          : direction === 'row'
-            ? appendToLastRow(state.visibleLayout, tileId)
-            : [...state.visibleLayout, [tileId]];
-        set({
-          openTabs: state.openTabs.includes(tileId) ? state.openTabs : [...state.openTabs, tileId],
-          visibleLayout,
-          focusedTile: tileId,
-          activeAgentTile: agentTileFor(tileId),
-        });
-      },
-
-      removeTab: (tileId) => {
-        const state = get();
-        // agent:primary can't close; split agent tears down its chat pane.
-        if (tileId === 'agent:primary' || !state.openTabs.includes(tileId)) return;
-        const splitSlot = splitSlotOfTile(tileId);
-        if (tileIdToViewType(tileId) === 'agent' && splitSlot) {
-          get().closeSplitChat(state.splitChatIds[splitSlot - 1]);
-          return;
-        }
-        const openTabs = state.openTabs.filter((t) => t !== tileId);
-        let visibleLayout = filterLayout(state.visibleLayout, (t) => t !== tileId);
-        // Never empty the viewport — fall back to this chat's agent pane.
-        if (visibleLayout.length === 0) {
-          const owner = agentTileFor(tileId);
-          visibleLayout = [[openTabs.includes(owner) ? owner : 'agent:primary']];
-        }
-        const patch: Partial<UIStoreState> = {
-          openTabs,
-          visibleLayout,
-        };
-        if (state.focusedTile === tileId) {
-          const next = lastVisibleTile(visibleLayout);
-          patch.focusedTile = next;
-          patch.activeAgentTile = agentTileFor(next);
-        }
-        set(patch);
-      },
-
-      // Single agent view, no split; detaches so the next chat restores its tabs.
-      resetWorkspace: () =>
-        set({
-          openTabs: ['agent:primary'],
-          visibleLayout: [['agent:primary']],
-          splitChatIds: [],
-          activeAgentTile: 'agent:primary',
-          focusedTile: null,
-          currentWorkspaceChatId: null,
-        }),
-
-      loadWorkspaceForChat: (chatId) => {
-        const state = get();
-        if (state.currentWorkspaceChatId === chatId) return;
-        const layoutsByChat = { ...state.layoutsByChat };
-        if (state.currentWorkspaceChatId) {
-          layoutsByChat[state.currentWorkspaceChatId] = ownTabs(
-            state.openTabs,
-            state.visibleLayout,
-          );
-        }
-        const restored = layoutsByChat[chatId] ?? {
-          openTabs: ['agent:primary'],
-          visibleLayout: [['agent:primary']],
-        };
-        set({
-          layoutsByChat,
-          currentWorkspaceChatId: chatId,
-          openTabs: restored.openTabs,
-          visibleLayout: restored.visibleLayout,
-        });
-      },
-
-      stashWorkspace: () => {
-        const state = get();
-        if (!state.currentWorkspaceChatId) return;
-        set({
-          layoutsByChat: {
-            ...state.layoutsByChat,
-            [state.currentWorkspaceChatId]: ownTabs(state.openTabs, state.visibleLayout),
-          },
-        });
+        if (state.viewChatId === chatId) return;
+        set({ viewChatId: chatId, view: (chatId && state.viewByChat[chatId]) || 'agent' });
       },
 
       cleanupChat: (chatId) => {
         const state = get();
-        const layoutsByChat = { ...state.layoutsByChat };
-        delete layoutsByChat[chatId];
+        const viewByChat = { ...state.viewByChat };
+        delete viewByChat[chatId];
         const artifactByChat = { ...state.artifactByChat };
         delete artifactByChat[chatId];
-        set({
-          layoutsByChat,
-          artifactByChat,
-          // Null live pointer so ChatPage unmount stash can't resurrect the deleted chat.
-          ...(state.currentWorkspaceChatId === chatId ? { currentWorkspaceChatId: null } : {}),
-        });
+        set({ viewByChat, artifactByChat });
         clearTerminalStorage(chatId);
       },
 
       cleanupAllChats: () => {
-        // Reset first so the next loadWorkspaceForChat can't re-stash deleted chats.
-        get().resetWorkspace();
-        set({ layoutsByChat: {}, artifactByChat: {} });
+        set({ view: 'agent', viewChatId: null, viewByChat: {}, artifactByChat: {} });
         clearTerminalStorage();
-      },
-
-      openChatInSplit: (chatId) => {
-        const state = get();
-        const existingIndex = state.splitChatIds.indexOf(chatId);
-        if (existingIndex >= 0) {
-          if (!isDesktop()) return;
-          const tile = splitAgentTile(splitSlotAt(existingIndex));
-          set(rebuildSplitGrid(state, state.splitChatIds));
-          get().focusTile(tile);
-          return;
-        }
-        if (state.splitChatIds.length >= MAX_CHAT_PANES - 1) return;
-        const splitChatIds = [...state.splitChatIds, chatId];
-        const resetFocus: Pick<UIStoreState, 'activeAgentTile' | 'focusedTile'> = {
-          activeAgentTile: 'agent:primary',
-          focusedTile: null,
-        };
-        if (!isDesktop()) {
-          set({ splitChatIds, ...resetFocus });
-          return;
-        }
-        set({
-          splitChatIds,
-          ...rebuildSplitGrid(state, splitChatIds),
-          ...resetFocus,
-        });
-      },
-
-      rebuildSplitLayout: () => {
-        const state = get();
-        if (state.splitChatIds.length === 0) return;
-        set(rebuildSplitGrid(state, state.splitChatIds));
-      },
-
-      closeSplitChat: (chatId) => {
-        const state = get();
-        if (chatId === undefined) {
-          if (state.splitChatIds.length === 0 && !state.openTabs.some(isSplitTile)) return;
-          const openTabs = state.openTabs.filter((tile) => !isSplitTile(tile));
-          let visibleLayout = filterLayout(state.visibleLayout, (tile) => !isSplitTile(tile));
-          if (visibleLayout.length === 0) visibleLayout = [['agent:primary']];
-          set({
-            splitChatIds: [],
-            openTabs,
-            visibleLayout,
-            activeAgentTile: 'agent:primary',
-            focusedTile: null,
-          });
-          return;
-        }
-
-        const index = state.splitChatIds.indexOf(chatId);
-        if (index < 0) return;
-        const closedSlot = splitSlotAt(index);
-        const splitChatIds = state.splitChatIds.filter((id) => id !== chatId);
-        const openTabs = state.openTabs
-          .map((tile) => compactTileAfter(tile, closedSlot))
-          .filter((tile) => tile !== null);
-        let visibleLayout = compactLayout(state.visibleLayout, closedSlot);
-        if (visibleLayout.length === 0) visibleLayout = [['agent:primary']];
-
-        const compactedFocus = state.focusedTile
-          ? compactTileAfter(state.focusedTile, closedSlot)
-          : null;
-        let focusedTile = compactedFocus;
-        const compactedActive = compactTileAfter(state.activeAgentTile, closedSlot);
-        let activeAgentTile = compactedActive ? agentTileFor(compactedActive) : 'agent:primary';
-        if (state.focusedTile && !compactedFocus) {
-          focusedTile = lastVisibleTile(visibleLayout);
-          activeAgentTile = agentTileFor(focusedTile);
-        }
-        set({
-          splitChatIds,
-          openTabs,
-          visibleLayout,
-          focusedTile,
-          activeAgentTile,
-        });
       },
     }),
     {
@@ -713,29 +273,24 @@ export const useUIStore = create<UIStoreState>()(
         sidebarOpen: state.sidebarOpen,
         sidebarWidth: state.sidebarWidth,
         sessionPanelOpen: state.sessionPanelOpen,
-        // Status filters are session-only (empty at mount) — don't persist them.
-        sidebarFilters: { ...state.sidebarFilters, statuses: [] },
+        projectFilter: state.projectFilter,
+        settledOpen: state.settledOpen,
         sidebarCollapsed: state.sidebarCollapsed,
-        splitChatIds: state.splitChatIds,
-        // Live workspace + currentWorkspaceChatId so refresh doesn't reset layout.
-        openTabs: state.openTabs,
-        visibleLayout: state.visibleLayout,
-        currentWorkspaceChatId: state.currentWorkspaceChatId,
+        // So a reload stays on the view it was on. The subagent view's pick
+        // isn't kept, so that one goes back to the chat.
+        view: state.view === 'subagent' ? 'agent' : state.view,
+        viewChatId: state.viewChatId,
         artifactByChat: state.artifactByChat,
-        paneSizes: state.paneSizes,
       }),
-      version: 1,
+      version: 2,
       migrate: migrateUIState,
-      // Backfill new filter fields (e.g. groupBy) the shallow merge would leave undefined.
       // Removed palette themes (dim, nord, ...) normalize to System.
       merge: (persisted, current) => {
         const stored = persisted as Partial<UIStoreState> | undefined;
         return {
           ...current,
           ...stored,
-          ...(stored ? withoutUnknownTiles(stored) : {}),
           theme: stored?.theme === undefined ? current.theme : normalizeTheme(stored.theme),
-          sidebarFilters: { ...EMPTY_SIDEBAR_FILTERS, ...stored?.sidebarFilters },
         };
       },
     },

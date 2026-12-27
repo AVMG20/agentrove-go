@@ -15,6 +15,7 @@ import (
 	"agentrove/internal/agycli"
 	"agentrove/internal/app"
 	"agentrove/internal/auth"
+	"agentrove/internal/bloodbrowser"
 	"agentrove/internal/claudecli"
 	"agentrove/internal/config"
 	"agentrove/internal/db"
@@ -78,6 +79,7 @@ func run() error {
 	a.ClaudeCLI = claudecli.New(cfg)
 	go a.ClaudeCLI.Run(ctx)
 	go agycli.New(cfg).Run(ctx)
+	go bloodbrowser.New(cfg).Run(ctx)
 	handler, shutdown, err := server.Build(ctx, a)
 	if err != nil {
 		return err

@@ -147,9 +147,9 @@ describe('AccountSwitcher', () => {
   it('shows the account name and its usage on the trigger', () => {
     renderSwitcher();
     expect(within(trigger()).getByText('Personal')).toBeTruthy();
-    expect(within(trigger()).getByText('39% 4h 18m · 6% 6d 19h')).toBeTruthy();
+    expect(within(trigger()).getByText('5h 61% · wk 94% left')).toBeTruthy();
     expect(trigger().getAttribute('aria-label')).toBe(
-      'Account: Personal, usage 39% 4h 18m · 6% 6d 19h',
+      'Account: Personal, usage 5h 61% · wk 94% left',
     );
   });
 
@@ -160,13 +160,12 @@ describe('AccountSwitcher', () => {
     expect(within(card).getByText('Claude Code usage')).toBeTruthy();
     expect(within(card).getByText('Updated just now')).toBeTruthy();
     expect(within(card).getByText('5-hour limit')).toBeTruthy();
-    expect(within(card).getByText('39% used')).toBeTruthy();
-    expect(within(card).getByText('61% remaining')).toBeTruthy();
+    expect(within(card).getByText('61% left')).toBeTruthy();
     expect(within(card).getByText('Resets in 4h 18m')).toBeTruthy();
     expect(within(card).getByText('Weekly limit')).toBeTruthy();
-    expect(within(card).getByText('6% used')).toBeTruthy();
-    const meter = within(card).getByRole('meter', { name: '5-hour limit usage' });
-    expect(meter.getAttribute('aria-valuenow')).toBe('39');
+    expect(within(card).getByText('94% left')).toBeTruthy();
+    const meter = within(card).getByRole('meter', { name: '5-hour limit left' });
+    expect(meter.getAttribute('aria-valuenow')).toBe('61');
     expect(within(card).getByText('Max · me@example.com')).toBeTruthy();
 
     fireEvent.click(within(card).getByRole('button', { name: 'Refresh usage' }));
@@ -289,12 +288,11 @@ describe('AccountSwitcher', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows only the first window, its reset to the largest unit, on mobile', () => {
+  it('shows only the first window on mobile', () => {
     h.isMobile = true;
     renderSwitcher();
-    expect(trigger().textContent).toContain('39% 4h');
-    expect(trigger().textContent).not.toContain('4h 18m');
-    expect(trigger().textContent).not.toContain('6%');
+    expect(trigger().textContent).toContain('61% left');
+    expect(trigger().textContent).not.toContain('94%');
   });
 
   it('opens as a sheet on mobile', () => {

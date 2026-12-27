@@ -9,7 +9,7 @@
   justify-content: center;
   height: var(--space-8);
   width: var(--space-8);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-full);
   // Phones: a 36px button with a 44px tappable ring.
   @include touch.touch-hit-area;
 

@@ -1,3 +1,6 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/responsive' as responsive;
+
 .panel {
   display: flex;
   min-height: 0;
@@ -7,4 +10,106 @@
   &[hidden] {
     display: none;
   }
+}
+
+.lists {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+
+  // A phone is too short for three lists that scroll on their own: they follow
+  // each other in one, with Working at the bottom while there's room.
+  @include responsive.media('mobile') {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    .inbox {
+      flex: 1 0 auto;
+      overflow: visible;
+      padding-right: var(--space-2);
+    }
+
+    .working,
+    .settled {
+      max-height: none;
+      flex: none;
+    }
+
+    .working-list,
+    .settled-list {
+      overflow: visible;
+      padding-right: var(--space-2);
+    }
+  }
+}
+
+@mixin scroll-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding-left: var(--space-2);
+}
+
+// Takes the room the other two leave.
+.inbox {
+  @include scroll-list;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  padding-bottom: var(--space-2);
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+.empty {
+  @include type.type-default;
+  margin-block: auto;
+  text-align: center;
+  color: var(--theme-text-quaternary);
+}
+
+.working,
+.settled {
+  display: flex;
+  min-height: 0;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-top: 1px solid var(--theme-border);
+  padding-block: var(--space-1);
+
+  > :first-child {
+    margin-inline: var(--space-2);
+    width: auto;
+  }
+}
+
+.working {
+  max-height: 45%;
+}
+
+.working-list {
+  @include scroll-list;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+.settled--open {
+  flex: 1.2 1 0;
+}
+
+.settled-list {
+  @include scroll-list;
+  min-height: 0;
+  flex: 1;
 }

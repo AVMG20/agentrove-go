@@ -73,6 +73,7 @@ export function AgentTool({ tool, chatId }: AgentToolProps) {
         aria-label={expandLabel}
       >
         <Maximize2 className={styles['expand-icon']} />
+        Open
       </Button>
     </FloatingTooltip>
   );

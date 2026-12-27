@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"agentrove/internal/config"
@@ -117,6 +119,25 @@ func (d *DockerProvider) prepareDirs(userID string) (home, projects string, err 
 	return home, projects, nil
 }
 
+// boxMemory keeps a box's limit under what the host has: past three quarters
+// of it, a runaway build would take the API and other boxes down with it
+// before it hit its own limit.
+func boxMemory(limit, host int64) int64 {
+	if most := host / 4 * 3; host > 0 && (limit <= 0 || limit > most) {
+		return most
+	}
+	return limit
+}
+
+// boxCPUQuota is the configured quota, or for a negative one all of the host's
+// cores but one (at least two), which leaves the API room to answer.
+func boxCPUQuota(quota, period int64, cores int) int64 {
+	if quota >= 0 || period <= 0 {
+		return quota
+	}
+	return int64(max(2, cores-1)) * period
+}
+
 // Create creates and starts the user's box: one container per user with the
 // persistent home and all projects mounted.
 func (d *DockerProvider) Create(ctx context.Context, opts CreateOptions) error {
@@ -125,11 +146,12 @@ func (d *DockerProvider) Create(ctx context.Context, opts CreateOptions) error {
 	if err != nil {
 		return fmt.Errorf("prepare box dirs: %w", err)
 	}
-	// The managed Claude and Antigravity CLIs (internal/claudecli,
-	// internal/agycli); empty until a release is downloaded, so the image's
-	// CLIs are used meanwhile.
-	cli, agy := d.cfg.ClaudeCLIDir(), d.cfg.AgyCLIDir()
-	for _, dir := range []string{cli, agy} {
+	// The managed Claude and Antigravity CLIs and Blood Browser
+	// (internal/claudecli, internal/agycli, internal/bloodbrowser); empty until
+	// a release is downloaded, so the image's CLIs and browser are used
+	// meanwhile.
+	cli, agy, blood := d.cfg.ClaudeCLIDir(), d.cfg.AgyCLIDir(), d.cfg.BloodBrowserDir()
+	for _, dir := range []string{cli, agy, blood} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return fmt.Errorf("prepare cli dir: %w", err)
 		}
@@ -155,18 +177,20 @@ func (d *DockerProvider) Create(ctx context.Context, opts CreateOptions) error {
 			d.hostPath(projects) + ":" + ContainerProjects,
 			d.hostPath(cli) + ":" + ContainerClaudeCLIDir + ":ro",
 			d.hostPath(agy) + ":" + ContainerAgyCLIDir + ":ro",
+			d.hostPath(blood) + ":" + ContainerBloodDir + ":ro",
 		},
+	}
+	host, err := d.cli.Info(ctx)
+	if err != nil {
+		slog.Warn("read the host's memory and CPUs", "err", err)
 	}
 	if d.cfg.DockerMemLimit != "" {
 		if n, err := parseByteSize(d.cfg.DockerMemLimit); err == nil {
-			hc.Memory = n
+			hc.Memory = boxMemory(n, host.MemTotal)
 		}
 	}
-	if d.cfg.DockerCPUPeriod > 0 {
-		hc.CPUPeriod = d.cfg.DockerCPUPeriod
-	}
-	if d.cfg.DockerCPUQuota > 0 {
-		hc.CPUQuota = d.cfg.DockerCPUQuota
+	if quota := boxCPUQuota(d.cfg.DockerCPUQuota, d.cfg.DockerCPUPeriod, host.NCPU); quota > 0 {
+		hc.CPUPeriod, hc.CPUQuota = d.cfg.DockerCPUPeriod, quota
 	}
 	if d.cfg.DockerPidsLimit > 0 {
 		hc.PidsLimit = &d.cfg.DockerPidsLimit
@@ -263,10 +287,10 @@ func (d *DockerProvider) EnsureRunning(ctx context.Context, sandboxID string, op
 		slog.Info("recreating sandbox on the current image", "sandbox", sandboxID)
 		return d.Create(ctx, opts)
 	}
-	// Boxes created before a managed CLI lack its mount.
-	for _, dir := range []string{ContainerClaudeCLIDir, ContainerAgyCLIDir} {
+	// Boxes created before a managed release dir lack its mount.
+	for _, dir := range []string{ContainerClaudeCLIDir, ContainerAgyCLIDir, ContainerBloodDir} {
 		if !slices.ContainsFunc(info.Mounts, func(m container.MountPoint) bool { return m.Destination == dir }) {
-			slog.Info("recreating sandbox to mount the managed CLIs", "sandbox", sandboxID)
+			slog.Info("recreating sandbox to mount the managed releases", "dir", dir, "sandbox", sandboxID)
 			return d.Create(ctx, opts)
 		}
 	}
@@ -628,18 +652,27 @@ func parseByteSize(s string) (int64, error) {
 func boolPtr(b bool) *bool { return &b }
 
 // chownTree hands a workspace to the sandbox user. Best effort: it only
-// succeeds when the API runs as root (the Docker deployment).
+// succeeds when the API runs as root (the Docker deployment). Entries the
+// user already owns are left alone, since a home with toolchains holds
+// hundreds of thousands and a chown writes every one of them.
 func chownTree(root string) error {
 	if os.Geteuid() != 0 {
 		return nil
 	}
-	return filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+	return filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
-		_ = os.Lchown(p, ContainerUID, ContainerUID)
+		if info, err := e.Info(); err == nil && !ownedBy(info, ContainerUID) {
+			_ = os.Lchown(p, ContainerUID, ContainerUID)
+		}
 		return nil
 	})
+}
+
+func ownedBy(info fs.FileInfo, id uint32) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == id && st.Gid == id
 }
 
 // State reports whether a sandbox container exists and is running.

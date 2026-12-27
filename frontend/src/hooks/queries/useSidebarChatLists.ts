@@ -9,16 +9,21 @@ export interface WorkspaceBadge {
   color?: string | null;
 }
 
-// Pinned and unpinned chats as the sidebar's Pinned/Recents lists.
-export function useSidebarChatLists(workspaces: Workspace[], enabled: boolean = true) {
-  const { data: pinnedChatsData } = useInfiniteChatsQuery({ pinned: true, enabled });
+// Pinned and unpinned chats as the sidebar's Pinned/Recents lists, of every
+// project or just the given one.
+export function useSidebarChatLists(
+  workspaces: Workspace[],
+  { workspaceId, enabled = true }: { workspaceId?: string; enabled?: boolean } = {},
+) {
+  const { data: pinnedChatsData } = useInfiniteChatsQuery({ workspaceId, pinned: true, enabled });
   const {
     data: chatsData,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isLoading,
-  } = useInfiniteChatsQuery({ pinned: false, enabled });
+  } = useInfiniteChatsQuery({ workspaceId, pinned: false, enabled });
 
   const pinnedChats = useMemo(() => {
     const pinned = pinnedChatsData?.pages.flatMap((page) => page.items ?? []) ?? [];
@@ -56,9 +61,12 @@ export function useSidebarChatLists(workspaces: Workspace[], enabled: boolean = 
     pinnedChats,
     recentChats,
     workspaceBadgeById,
+    // Of the unpinned threads, loaded or not.
+    recentTotal: chatsData?.pages[0]?.total ?? 0,
     isLoadingChats: isLoading,
     hasMore: !!hasNextPage,
     isFetchingMore: isFetchingNextPage,
+    loadMoreFailed: isFetchNextPageError,
     loadMore,
   };
 }

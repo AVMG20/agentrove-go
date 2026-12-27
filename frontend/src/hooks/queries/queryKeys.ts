@@ -14,6 +14,8 @@ export const queryKeys = {
   subagents: (chatId?: string) => ['subagents', chatId] as const,
   subagent: (chatId?: string, subagentId?: string) =>
     ['subagents', chatId, 'detail', subagentId] as const,
+  subagentSteps: (chatId?: string, subagentId?: string) =>
+    ['subagents', chatId, 'steps', subagentId] as const,
   auth: {
     user: 'auth-user',
     config: ['auth-config'] as const,
@@ -21,6 +23,7 @@ export const queryKeys = {
   },
   settings: 'settings',
   skills: 'skills',
+  openChanges: ['open-changes'] as const,
   sandbox: {
     fileContent: (sandboxId?: string, filePath?: string) =>
       ['sandbox', sandboxId, 'file-content', filePath] as const,

@@ -25,7 +25,7 @@ export const UserMessageContent = memo(function UserMessageContent({
   chatId,
 }: UserMessageContentProps) {
   return (
-    <div className={styles['user-content']}>
+    <div className={styles['user-content']} data-lightbox-scope>
       <MessageAttachments
         attachments={attachments}
         uploadingAttachmentIds={uploadingAttachmentIds}
@@ -54,7 +54,7 @@ export const AssistantMessageContent = memo(function AssistantMessageContent({
   omittedToolResults,
 }: AssistantMessageContentProps) {
   return (
-    <div className={styles['assistant-content']}>
+    <div className={styles['assistant-content']} data-lightbox-scope>
       <MessageRenderer
         events={contentRender.events}
         omittedToolResults={omittedToolResults}

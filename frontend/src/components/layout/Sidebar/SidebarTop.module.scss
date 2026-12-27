@@ -1,0 +1,84 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
+@use '@/styles/globals/responsive' as responsive;
+
+.top {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+
+.search {
+  @include type.type-body;
+  @include anim.transition-colors;
+  @include controls.focus-ring;
+  display: flex;
+  min-width: 0;
+  min-height: var(--space-8);
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-lg);
+  background-color: var(--theme-surface-tertiary);
+  padding-inline: var(--space-2-5);
+  color: var(--theme-text-tertiary);
+
+  :global([data-theme='light']) & {
+    background-color: var(--theme-surface);
+  }
+
+  @include responsive.hover {
+    color: var(--theme-text-primary);
+  }
+
+  @include responsive.media('touch') {
+    min-height: var(--touch-target);
+  }
+}
+
+.label {
+  flex: 1;
+  text-align: left;
+}
+
+.kbd {
+  @include type.type-meta;
+  font-family: var(--font-sans);
+  color: var(--theme-text-quaternary);
+
+  // No keyboard to press it on.
+  @include responsive.media('touch') {
+    display: none;
+  }
+}
+
+.new-thread {
+  @include anim.transition-colors;
+  @include controls.focus-ring;
+  display: flex;
+  height: var(--space-8);
+  width: var(--space-8);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--theme-text-secondary);
+
+  @include responsive.hover {
+    background-color: var(--theme-surface-hover);
+    color: var(--theme-text-primary);
+  }
+
+  @include responsive.media('touch') {
+    height: var(--touch-target);
+    width: var(--touch-target);
+  }
+}
+
+.icon {
+  height: var(--space-4);
+  width: var(--space-4);
+  flex-shrink: 0;
+}

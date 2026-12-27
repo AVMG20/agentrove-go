@@ -14,6 +14,7 @@ import type {
   GitDiffData,
   GitPushPullResult,
   GitRemoteUrlData,
+  OpenChanges,
 } from '@/types/sandbox.types';
 import { validateRequired } from '@/utils/validation';
 
@@ -81,6 +82,13 @@ async function getGitDiffStats(sandboxId: string, cwd?: string): Promise<GitDiff
       `/sandbox/${sandboxId}/git/diff-stats${qs}`,
     );
     return ensureResponse(response, 'Failed to get diff stats');
+  });
+}
+
+async function getOpenChanges(): Promise<OpenChanges[]> {
+  return serviceCall(async () => {
+    const response = await apiClient.get<{ items: OpenChanges[] }>('/git/open-changes');
+    return response?.items ?? [];
   });
 }
 
@@ -236,6 +244,7 @@ export const sandboxService = {
   checkoutGitBranch,
   gitCommit,
   gitPush,
+  getOpenChanges,
   gitPull,
   gitCreateBranch,
   gitRestoreFile,

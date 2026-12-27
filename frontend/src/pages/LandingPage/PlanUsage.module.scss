@@ -2,60 +2,29 @@
 @use '@/styles/globals/responsive' as responsive;
 
 .usage {
-  @include type.type-meta;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--space-4) var(--space-8);
-  margin-bottom: var(--space-6);
-  padding-inline: var(--space-6);
+  @include type.type-default;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  margin-bottom: var(--space-8);
+  padding-inline: var(--space-5);
   color: var(--theme-text-tertiary);
   font-variant-numeric: tabular-nums;
 
   @include responsive.media('sm-up') {
-    padding-inline: var(--space-8);
+    padding-inline: var(--space-7);
   }
 }
 
-.window {
+.head {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
   gap: var(--space-2);
 }
 
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-2);
-}
-
-.name {
-  color: var(--theme-text-secondary);
-}
-
-.used {
-  margin-left: auto;
-  font-weight: 500;
+.left {
+  @include type.type(1.75rem, 2rem, 600, $letter-spacing: -0.02em);
   color: var(--theme-text-primary);
-}
-
-.bar {
-  display: flex;
-  height: var(--space-1-5);
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background-color: var(--theme-surface-active);
-}
-
-.segment {
-  background-color: currentColor;
-
-  & + & {
-    box-shadow: inset 2px 0 0 var(--theme-surface);
-  }
-
-  &--normal {
-    color: var(--theme-text-tertiary);
-  }
 
   &--warning {
     color: var(--theme-warning);
@@ -66,10 +35,63 @@
   }
 }
 
+.caption {
+  @include type.type-body;
+  color: var(--theme-text-secondary);
+}
+
+.reset {
+  margin-left: auto;
+}
+
+// The segments are pieces of their own, a gap apart.
+.bar {
+  display: flex;
+  height: var(--space-2);
+  gap: 3px;
+}
+
+.rest,
+.segment {
+  border-radius: var(--radius-full);
+}
+
+.rest {
+  min-width: 0;
+  flex: 1;
+  background-color: var(--theme-text-secondary);
+
+  &--warning {
+    background-color: var(--theme-warning);
+  }
+
+  &--danger {
+    background-color: var(--theme-error);
+  }
+}
+
+// Without someone's color: just used.
+.segment {
+  min-width: 4px;
+  background-color: currentColor;
+  color: var(--theme-surface-active);
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-4);
+}
+
 .person {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
+}
+
+.share {
+  color: var(--theme-text-secondary);
 }
 
 .dot {

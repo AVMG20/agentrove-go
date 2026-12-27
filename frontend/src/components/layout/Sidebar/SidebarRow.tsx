@@ -15,13 +15,10 @@ interface SidebarRowProps {
   onRowClick?: (e: MouseEvent<HTMLDivElement>) => void;
   leading?: ReactNode;
   title: ReactNode;
-  subtitle?: ReactNode;
-  // Right-aligned meta before the time (the thread's project).
-  tag?: ReactNode;
   timestamp: string;
   dropdownLabel: string;
   onDropdownClick: (e: MouseEvent<HTMLButtonElement>) => void;
-  // One-click action beside the options button, shown on hover (e.g. Archive).
+  // One-click action beside the options button, shown on hover (e.g. Bring back).
   hoverAction?: { icon: LucideIcon; label: string; onClick: () => void };
   // Right-click / long-press: the same options, anchored at that point.
   onContextMenu?: (point: { x: number; y: number }) => void;
@@ -34,8 +31,6 @@ export function SidebarRow({
   onRowClick,
   leading,
   title,
-  subtitle,
-  tag,
   timestamp,
   dropdownLabel,
   onDropdownClick,
@@ -62,11 +57,7 @@ export function SidebarRow({
       )}
     >
       {leading}
-      <div className={styles.text}>
-        {title}
-        {subtitle}
-      </div>
-      {tag}
+      <div className={styles.text}>{title}</div>
       <span className={styles.timestamp}>{timestamp}</span>
 
       {/* Laid over the end of the row on hover, so the title never reflows. */}

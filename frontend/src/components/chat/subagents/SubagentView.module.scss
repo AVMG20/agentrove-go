@@ -1,0 +1,95 @@
+@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/animations' as anim;
+@use '@/styles/globals/controls' as controls;
+@use '@/styles/globals/responsive' as responsive;
+
+.view {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  flex-direction: column;
+  background-color: var(--theme-surface);
+}
+
+.header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+
+  @include responsive.media('mobile') {
+    gap: var(--space-2);
+    border-bottom: 1px solid var(--theme-border);
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  }
+}
+
+.header-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.title {
+  @include type.type-default(500);
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--theme-text-primary);
+}
+
+.title-text {
+  @include type.type-overflow;
+}
+
+.meta {
+  @include type.type-meta;
+  @include type.type-overflow;
+  font-variant-numeric: tabular-nums;
+  color: var(--theme-text-quaternary);
+}
+
+.stop {
+  @include type.type-default(500);
+  @include anim.transition-colors;
+  @include controls.focus-ring;
+  @include controls.touch-target;
+  display: flex;
+  height: var(--space-8);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  background-color: var(--theme-surface-tertiary);
+  padding-inline: var(--space-3);
+  color: var(--theme-text-primary);
+
+  @include responsive.active((active, hover)) {
+    background-color: var(--theme-surface-active);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.stop-glyph {
+  height: var(--space-3);
+  width: var(--space-3);
+  fill: currentColor;
+}
+
+.empty {
+  @include type.type-default;
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  color: var(--theme-text-quaternary);
+}
+
+.end {
+  height: var(--space-10);
+}

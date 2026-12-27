@@ -29,10 +29,8 @@ import { useChatStore } from '@/store/chatStore';
 import { sandboxService } from '@/services/sandboxService';
 import { queryKeys } from '@/hooks/queries/queryKeys';
 import { invalidateGitState } from '@/hooks/queries/useSandboxQueries';
-import { activeSplitSlot } from '@/utils/tileHelpers';
 import { IS_MAC_PLATFORM } from '@/utils/platform';
 import type { ViewType } from '@/types/ui.types';
-import type { Chat } from '@/types/chat.types';
 import type { Artifact } from '@/types/artifact.types';
 import type { GitBranchesData } from '@/types/sandbox.types';
 
@@ -254,33 +252,18 @@ export function formatShortcut(key: string): string {
   return `${mod}⇧${key === '.' ? '.' : key.toUpperCase()}`;
 }
 
-// The sandbox a git action targets. Resolved from the active pane's chat context
+// The sandbox a git action targets. Resolved from the open chat's context
 // (or the selected workspace on the landing page), decoupled from whether a chat exists.
 export interface GitTarget {
   sandboxId?: string;
   worktreeCwd?: string;
 }
 
-// Chat-scoped actions (scripts, git) target the pane the user last interacted with —
-// in split view a split pane is a different chat. The split chat is cache-warm
-// here since it's rendered in the split.
-function getActiveChat(queryClient: QueryClient): Chat | null {
-  const ui = useUIStore.getState();
-  const slot = activeSplitSlot(ui.activeAgentTile, ui.splitChatIds);
-  const splitChatId = slot ? ui.splitChatIds[slot - 1] : undefined;
-  if (splitChatId) {
-    // Don't fall back to the primary chat — acting on the wrong chat is worse than
-    // a no-op if the split chat isn't cached yet.
-    return queryClient.getQueryData<Chat>(queryKeys.chat(splitChatId)) ?? null;
-  }
-  return useChatStore.getState().currentChat;
-}
-
 // Git target for the global keyboard-shortcut path, which has no chat context.
-// Prefers the active chat; on the landing page (no chat) it falls back to the
+// Prefers the open chat; on the landing page (no chat) it falls back to the
 // selected workspace's sandbox so branch/pull/push shortcuts still resolve.
-export function resolveActiveGitTarget(queryClient: QueryClient): GitTarget {
-  const chat = getActiveChat(queryClient);
+export function resolveActiveGitTarget(): GitTarget {
+  const chat = useChatStore.getState().currentChat;
   if (chat?.sandbox_id) {
     return { sandboxId: chat.sandbox_id, worktreeCwd: chat.worktree_cwd ?? undefined };
   }
@@ -322,7 +305,6 @@ export function executeCommand(
   const ui = useUIStore.getState();
 
   if (cmd.type === 'view') {
-    // Toggling is scoped to the active pane (the chat the user last interacted with).
     ui.toggleView(cmd.id, toggle);
   } else if (cmd.id === 'new-thread') {
     navigate('/');
@@ -336,9 +318,12 @@ export function executeCommand(
     const sandboxId = gitTarget.sandboxId;
     executeGitRemoteCommand(gitTarget, sandboxService.gitPush, 'Pushed to remote', () => {
       if (sandboxId) {
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.sandbox.gitBranchesAll(sandboxId),
-        });
+        void Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.sandbox.gitBranchesAll(sandboxId),
+          }),
+          invalidateGitState(queryClient, sandboxId),
+        ]);
       }
     });
   } else if (cmd.id === 'pull-remote') {
@@ -365,7 +350,7 @@ export function executeCommand(
   } else if (cmd.id === 'toggle-session-panel') {
     ui.toggleSessionPanel();
   } else if (cmd.id === 'toggle-artifact') {
-    const chat = getActiveChat(queryClient);
+    const chat = useChatStore.getState().currentChat;
     if (!chat) return;
     const artifacts = queryClient.getQueryData<Artifact[]>(queryKeys.chatArtifacts(chat.id));
     if (artifacts && artifacts.length === 0) {

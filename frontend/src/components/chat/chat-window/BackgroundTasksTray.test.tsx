@@ -57,8 +57,7 @@ describe('BackgroundTasksTray', () => {
     useBackgroundTasksStore.setState({ tasksByChat: {} });
     for (const key of Object.keys(subagentsByChat)) delete subagentsByChat[key];
     useUIStore.setState({
-      openTabs: ['agent:primary'],
-      visibleLayout: [['agent:primary']],
+      view: 'agent',
       subagentByChat: {},
     });
   });
@@ -110,7 +109,7 @@ describe('BackgroundTasksTray', () => {
 
     fireEvent.click(screen.getByLabelText('Show subagent Audit'));
     expect(useUIStore.getState().subagentByChat).toEqual({ c1: 'a2' });
-    expect(useUIStore.getState().openTabs).toContain('subagent');
+    expect(useUIStore.getState().view).toBe('subagent');
   });
 
   it('stops a command', () => {

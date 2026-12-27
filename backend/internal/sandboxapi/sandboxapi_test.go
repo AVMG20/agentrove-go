@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -23,6 +24,9 @@ import (
 func TestSearchStaysInsideWorkspace(t *testing.T) {
 	if _, err := exec.LookPath("rg"); err != nil {
 		t.Skip("ripgrep not installed")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("host search enters the directory through /proc")
 	}
 	parent, _ := filepath.EvalSymlinks(t.TempDir())
 	ws := filepath.Join(parent, "proj")

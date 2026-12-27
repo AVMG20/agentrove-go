@@ -16,7 +16,7 @@ afterEach(() => {
   cleanup();
   browserAvailable = true;
   vi.restoreAllMocks();
-  act(() => useUIStore.getState().resetWorkspace());
+  act(() => useUIStore.setState({ view: 'agent' }));
 });
 
 const tab = (name: string) => screen.getByRole('button', { name });
@@ -27,21 +27,26 @@ describe('MobileTabBar', () => {
     expect(tab('Chat').getAttribute('aria-current')).toBe('page');
     expect(tab('Changes').getAttribute('aria-current')).toBeNull();
 
-    act(() => useUIStore.setState({ visibleLayout: [['terminal']], focusedTile: 'terminal' }));
+    act(() => useUIStore.setState({ view: 'terminal' }));
     expect(tab('Terminal').getAttribute('aria-current')).toBe('page');
     expect(tab('Chat').getAttribute('aria-current')).toBeNull();
   });
 
-  it('switches views without toggling the current one off', () => {
-    const toggleView = vi.fn();
-    vi.spyOn(useUIStore, 'getState').mockReturnValue({ ...useUIStore.getState(), toggleView });
+  it('switches views, and a tap on the current one stays on it', () => {
     render(<MobileTabBar />);
     fireEvent.click(tab('Terminal'));
+    fireEvent.click(tab('Terminal'));
+    expect(useUIStore.getState().view).toBe('terminal');
     fireEvent.click(tab('Chat'));
-    expect(toggleView.mock.calls).toEqual([
-      ['terminal', false],
-      ['agent', false],
-    ]);
+    expect(useUIStore.getState().view).toBe('agent');
+  });
+
+  it('keeps Chat lit in a subagent, and leads back from it', () => {
+    useUIStore.setState({ view: 'subagent' });
+    render(<MobileTabBar />);
+    expect(tab('Chat').getAttribute('aria-current')).toBe('page');
+    fireEvent.click(tab('Chat'));
+    expect(useUIStore.getState().view).toBe('agent');
   });
 
   it('leaves out the browser when the server runs no box browsers', () => {

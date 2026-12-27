@@ -1,0 +1,15 @@
+.totals {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-1-5);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.added {
+  color: var(--theme-success);
+}
+
+.removed {
+  color: var(--theme-error);
+}

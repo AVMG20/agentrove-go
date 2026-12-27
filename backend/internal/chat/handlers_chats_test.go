@@ -193,44 +193,41 @@ func listChatIDs(t *testing.T, m *Module, query string) []string {
 	return ids
 }
 
-// An archived chat leaves the lists for the archived one, a new turn
-// restores it, and archiving longer than chatArchiveTTL deletes it.
-func TestArchiveChat(t *testing.T) {
+// Settling marks a chat read without counting as activity; a new turn or
+// settled:false brings it back.
+func TestSettleChat(t *testing.T) {
 	m, d := newTestModule(t)
 	withApp(m, d)
-	ctx := context.Background()
-
-	if w := patchChat(m, testChat, `{"archived":true}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"archived_at":"`) {
-		t.Fatalf("archive: %d %s", w.Code, w.Body)
-	}
-	if got := listChatIDs(t, m, ""); len(got) != 0 {
-		t.Fatalf("thread list shows archived chats %v", got)
-	}
-	if got := listChatIDs(t, m, "archived=true"); len(got) != 1 || got[0] != testChat {
-		t.Fatalf("archived list = %v", got)
-	}
-
-	if err := m.bumpChatForTurn(ctx, &models.Chat{ID: testChat}, startInput{}); err != nil {
+	old := db.T(time.Now().Add(-5 * 24 * time.Hour))
+	if _, err := d.Exec(`UPDATE chats SET updated_at = ? WHERE id = ?`, old, testChat); err != nil {
 		t.Fatal(err)
 	}
+	patch := func(body string) models.Chat {
+		t.Helper()
+		w := patchChat(m, testChat, body)
+		var c models.Chat
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &c) != nil {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
+		}
+		return c
+	}
+
+	c := patch(`{"settled":true}`)
 	if got := listChatIDs(t, m, ""); len(got) != 1 {
-		t.Fatalf("a new turn left the chat archived: %v", got)
+		t.Fatalf("a settled chat left the list: %v", got)
+	}
+	if !c.SettledAt.Valid || c.Unread || time.Since(c.UpdatedAt.Time) < 4*24*time.Hour {
+		t.Fatalf("settled = %+v", c)
+	}
+	if c = patch(`{"settled":false}`); c.SettledAt.Valid || c.Unread || time.Since(c.UpdatedAt.Time) > time.Minute {
+		t.Fatalf("brought back = %+v", c)
 	}
 
-	patchChat(m, testChat, `{"archived":true}`)
-	m.purgeArchived(ctx)
-	if got := listChatIDs(t, m, "archived=true"); len(got) != 1 {
-		t.Fatalf("purged a freshly archived chat: %v", got)
-	}
-	if _, err := d.Exec(`UPDATE chats SET archived_at = ? WHERE id = ?`, db.T(time.Now().Add(-chatArchiveTTL-time.Hour)), testChat); err != nil {
+	patch(`{"settled":true}`)
+	if err := m.bumpChatForTurn(context.Background(), &models.Chat{ID: testChat}, startInput{}); err != nil {
 		t.Fatal(err)
 	}
-	m.purgeArchived(ctx)
-	var deleted bool
-	if err := d.QueryRow(`SELECT deleted_at IS NOT NULL FROM chats WHERE id = ?`, testChat).Scan(&deleted); err != nil {
-		t.Fatal(err)
-	}
-	if !deleted {
-		t.Fatal("expired archived chat not deleted")
+	if c = patch(`{"title":"x"}`); c.SettledAt.Valid {
+		t.Fatal("a new turn left the chat settled")
 	}
 }

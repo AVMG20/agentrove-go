@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, SyntheticEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
 import { FileText, FileSpreadsheet, Download } from 'lucide-react';
@@ -51,7 +51,9 @@ interface ThumbnailWrapperProps {
   attachment: MessageAttachment;
   // Omitted for previewable images: the tap opens the viewer, which downloads.
   onDownload?: (url: string, filename: string) => void;
-  onPreview?: () => void;
+  // Gets the loaded image.
+  onPreview?: (image: HTMLImageElement) => void;
+  large?: boolean;
   children: ReactNode;
 }
 
@@ -59,15 +61,26 @@ export function ThumbnailWrapper({
   attachment,
   onDownload,
   onPreview,
+  large = false,
   children,
 }: ThumbnailWrapperProps) {
+  const preview =
+    onPreview &&
+    ((e: SyntheticEvent<HTMLElement>) => {
+      const image = e.currentTarget.querySelector('img');
+      if (image) onPreview(image);
+    });
   const filename = attachment.filename || getDefaultFilename(attachment.file_type, 0);
   const isInteractive = Boolean(onPreview);
 
   return (
     <div
-      className={clsx(styles.thumbnail, isInteractive && styles['thumbnail--interactive'])}
-      onClick={onPreview}
+      className={clsx(
+        styles.thumbnail,
+        isInteractive && styles['thumbnail--interactive'],
+        large && styles['thumbnail--large'],
+      )}
+      onClick={preview}
       onKeyDown={
         isInteractive
           ? (e) => {
@@ -76,7 +89,7 @@ export function ThumbnailWrapper({
               if (e.target !== e.currentTarget) return;
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                onPreview?.();
+                preview?.(e);
               }
             }
           : undefined
@@ -130,11 +143,13 @@ export function ImageThumbnail({
   state,
   index,
   isUploading = false,
+  large = false,
 }: {
   attachment: MessageAttachment;
   state: ImageState;
   index: number;
   isUploading?: boolean;
+  large?: boolean;
 }) {
   const filename = attachment.filename || getDefaultFilename('image', index);
 
@@ -156,8 +171,14 @@ export function ImageThumbnail({
 
   if (state.imageSrc) {
     return (
-      <div className={styles['image-wrap']}>
-        <img src={state.imageSrc} alt={filename} className={styles.image} loading="lazy" />
+      <div className={clsx(styles['image-wrap'], large && styles['image-wrap--large'])}>
+        <img
+          src={state.imageSrc}
+          alt={filename}
+          className={styles.image}
+          loading="lazy"
+          data-lightbox
+        />
         {isUploading && <LoadingProgressOverlay />}
       </div>
     );

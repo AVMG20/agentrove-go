@@ -50,6 +50,15 @@ services:
       # Box browser for agents and the Browser tab (backend/CONVENTIONS.md).
       SANDBOX_BROWSER_ENABLED: ${SANDBOX_BROWSER_ENABLED:-true}
       SANDBOX_BROWSER_IDLE_SECONDS: ${SANDBOX_BROWSER_IDLE_SECONDS:-600}
+      SANDBOX_BROWSER_ENGINE: ${SANDBOX_BROWSER_ENGINE:-blood}
+      # What each user's box may use at most; a box picks up changes when it is
+      # next created (Reset in the box panel, or a new image). Memory never goes
+      # past 3/4 of the host's. The CPU quota is in microseconds per 100000
+      # (200000 is 2 cores, 0 no cap); empty is all cores but one.
+      DOCKER_MEM_LIMIT: ${DOCKER_MEM_LIMIT:-8g}
+      DOCKER_CPU_QUOTA: ${DOCKER_CPU_QUOTA:-}
+      DOCKER_PIDS_LIMIT: ${DOCKER_PIDS_LIMIT:-512}
+      CHAT_PROCESS_IDLE_TTL_SECONDS: ${CHAT_PROCESS_IDLE_TTL_SECONDS:-600}
       ALLOWED_ORIGINS: ${APP_URL:-http://localhost}
       BASE_URL: ${APP_URL:-http://localhost}
       FRONTEND_URL: ${APP_URL:-http://localhost}

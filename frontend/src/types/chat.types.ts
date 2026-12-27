@@ -95,8 +95,8 @@ export interface Chat {
   updated_at: string;
   context_token_usage?: number;
   pinned_at: string | null;
-  // Archived: hidden from the thread lists; deleted CHAT_ARCHIVE_DAYS after.
-  archived_at?: string | null;
+  // Done with for now: out of the sidebar's inbox until its next turn.
+  settled_at?: string | null;
   worktree_cwd: string | null;
   session_agent_kind: AgentKind | null;
   unread: boolean;
@@ -124,9 +124,10 @@ export interface BackgroundTask {
 
 export type SubagentStatus = 'running' | 'completed' | 'failed' | 'stopped';
 
-// One step of a subagent's capped activity log: a tool call or a short text.
+// One entry of a subagent's activity log: a tool call, or something it thought
+// or wrote.
 export interface SubagentActivity {
-  kind: 'text' | 'tool';
+  kind: 'text' | 'thinking' | 'tool';
   id?: string;
   name?: string;
   title?: string;
@@ -134,6 +135,26 @@ export interface SubagentActivity {
   status?: 'started' | 'completed' | 'failed';
   // Unix seconds.
   at: number;
+}
+
+// A subagent's tool call in full.
+export interface SubagentStep {
+  id: string;
+  // The nested Agent call it belongs to, if any.
+  parent_id: string | null;
+  name: string;
+  title: string;
+  status: 'started' | 'completed' | 'failed';
+  input: Record<string, unknown> | null;
+  result: unknown;
+}
+
+// The steps written after a revision, and the revision they reach.
+export interface SubagentSteps {
+  steps: SubagentStep[];
+  rev: number;
+  // There are others past `rev`; big ones come in several replies.
+  more: boolean;
 }
 
 // A subagent Claude spawned, keyed by the id of its Agent tool call. The list
@@ -225,12 +246,7 @@ export interface UpdateChatRequest {
   title?: string;
   // Only while the thread has no messages: its profile is fixed after that.
   profile_id?: string;
-  archived?: boolean;
 }
-
-// Days an archived chat stays restorable before the server deletes it
-// (chatArchiveTTL).
-export const CHAT_ARCHIVE_DAYS = 90;
 
 // The provider a chat's profile runs on.
 export type AgentKind = ProviderKind;

@@ -108,28 +108,40 @@ boxes move back to the shared network on their next start, where the
 bridge-table rules still keep them from each other.
 
 ## Box browser
-Each box has one shared headless Chromium for agents to test web apps with,
-and the user can watch and drive it in the Browser view (its own workspace view next to Terminal).
-Nothing browser-related runs until it is used.
+Each box has one shared headless browser for agents to test web apps with,
+and the user can watch and drive it in the Browser view. Nothing
+browser-related runs until it is used.
+- **Engine** (`SANDBOX_BROWSER_ENGINE`): `blood` (default) is Blood Browser, a
+  young engine that starts in milliseconds and idles at a few MB.
+  `internal/bloodbrowser` downloads its newest GitHub release every hour into
+  `STORAGE_PATH/blood-browser` (checked against the release's SHA256SUMS),
+  which every box mounts read-only; a running browser stays on its release
+  until it next starts. It doesn't render everything like Chrome, so the
+  image's Chromium steps in when it doesn't start, and the `<browser-engine>`
+  prompt tells agents to recheck a page that looks wrong with
+  `agentrove-browser use chromium`. `chromium` turns Blood off.
 - **Image** (`sandbox/docker/Dockerfile`): the Chromium headless shell
   installed by the pinned `@playwright/mcp`'s own Playwright into
   `/opt/ms-playwright` (outside HOME; not the image's
   `PLAYWRIGHT_BROWSERS_PATH`, so projects' own Playwright still installs into
   HOME) with its libraries and fonts, `socat`, and two helpers.
 - **`agentrove-browser`** (shell, `sandbox/docker/`): `ensure` starts
-  Chromium under `flock` (idempotent, race-safe), waits for CDP on
+  the browser under `flock` (idempotent, race-safe), waits for CDP on
   `127.0.0.1:9222` and prints the browser websocket path (a running browser
   that doesn't answer within ~8s is restarted); `stop [pid]` (with a pid, only
-  if it still is that browser); `reset` (stop and wipe the profile); `status`. The profile persists in
-  `~/.agentrove/browser-profile`; it is shared by the user and the agent, so
+  if it still is that browser); `reset` (stop and wipe the profiles); `status`;
+  `engine`; `use blood|chromium` (until the box stops). Each engine's profile
+  persists in `~/.agentrove`; it is shared by the user and the agent, so
   anything the user logs into in the viewer is usable by the agent (`reset`
-  wipes it). Runtime state is in `/tmp/agentrove-browser`.
-  A watchdog stops Chromium after `AGENTROVE_BROWSER_IDLE_SECONDS` (the API
+  wipes it). Runtime state is in `/tmp/agentrove-browser`. Blood runs with
+  `--shared`: by default each of its CDP clients gets tabs of its own, which
+  would hide the agent's from the viewer.
+  A watchdog stops the browser after `AGENTROVE_BROWSER_IDLE_SECONDS` (the API
   passes `SANDBOX_BROWSER_IDLE_SECONDS`, default 600, 0 = never) with no
-  established CDP connection. Connections Chromium opens itself (a page
+  established CDP connection. Connections the browser opens itself (a page
   fetching `127.0.0.1:9222`) don't count: `ss -p` client sockets in
-  Chromium's session are skipped. `--no-sandbox`: Chromium's sandbox needs user namespaces that
-  Docker's seccomp profile blocks; the box is the sandbox.
+  its session are skipped. Chromium's `--no-sandbox`: its sandbox needs user
+  namespaces that Docker's seccomp profile blocks; the box is the sandbox.
 - **Agent tools**: `chat.sessionConfig` adds the stdio MCP server `browser`
   (`agentrove-browser-mcp`) to Docker sessions unless `SANDBOX_BROWSER_ENABLED`
   is off or the user turned off `browser_tools_enabled` in settings, pre-allows
@@ -138,7 +150,8 @@ Nothing browser-related runs until it is used.
   `agentrove-browser-mcp` (`backend/cmd/agentrove-browser-mcp`, stdlib only,
   built into the image) is a lazy proxy: it answers `initialize` and
   `tools/list` from a cache recorded at image build, starts the browser and
-  `playwright-mcp --cdp-endpoint http://127.0.0.1:9222 --caps vision` on the
+  `playwright-mcp --cdp-endpoint http://127.0.0.1:9222 --caps vision
+  --timeout-settle 100` (the default waits 500ms after every action) on the
   first tool call, and stops playwright-mcp (~130MB) after
   `AGENTROVE_BROWSER_MCP_IDLE_SECONDS` (300) without calls, so its CDP
   connection closes and the watchdog can stop Chromium. It answers
@@ -177,7 +190,8 @@ Nothing browser-related runs until it is used.
   docker exec (`boxBrowser`, behind the `browserview.Box` interface) and does
   the CDP websocket handshake on that stream. Each viewer has its own CDP
   connection and screencast (`Page.startScreencast` only while connected,
-  JPEG, at most 15 fps and 2 unacked frames, sized to the client's canvas)
+  JPEG, at most 15 fps while the user interacts and 6 otherwise, 2 unacked
+  frames, sized to the client's canvas)
   and speaks a small protocol (`protocol.go`), never raw CDP: tabs, navigation
   (http(s) and about:blank only), window size, mouse/wheel/key/text input,
   JS dialogs, reset. It follows tabs the agent opens. The CDP peer runs in
@@ -192,7 +206,8 @@ Nothing browser-related runs until it is used.
   viewer down, and `POST .../browser/reset` resets without a session. A
   client too slow to read is closed with 1013 (the frontend retries).
   Internal refreshes are single-flight; user commands a hung page backs up
-  are refused with a message, never dropped silently. The socat process holds a
+  are refused with a message, never dropped silently. Mouse moves and wheel
+  turns still waiting merge into one, so a slow page can't hold back a click. The socat process holds a
   sandbox lease, so a watched box isn't idle-stopped. At most 4 viewers per
   box, and 30 tabs opened through a viewer. Settings report
   `browser_available` (`SANDBOX_BROWSER_ENABLED`) so the UI can hide it.

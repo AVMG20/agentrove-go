@@ -24,6 +24,7 @@ import (
 	"agentrove/internal/app"
 	"agentrove/internal/artifact"
 	"agentrove/internal/claude"
+	"agentrove/internal/config"
 	"agentrove/internal/db"
 	"agentrove/internal/gitops"
 	"agentrove/internal/httpx"
@@ -102,19 +103,14 @@ func (m *Module) Start(ctx context.Context) {
 	m.reconcileOrphans(ctx)
 	m.reconcileSubagents(ctx)
 	go m.runSubagentFlush(ctx)
-	m.purgeArchived(ctx)
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	purge := time.NewTicker(time.Hour)
-	defer purge.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			m.sessions.closeIdle(m.a.Cfg.ChatProcessIdleTTL, m.keepAlive)
-		case <-purge.C:
-			m.purgeArchived(ctx)
 		}
 	}
 }
@@ -596,11 +592,14 @@ func (m *Module) sessionConfig(sb *sandbox.Sandbox, req *turnRequest) claude.Con
 		if servers == nil {
 			servers = map[string]any{}
 		}
-		servers[browserServer] = browserMCPConfig(m.a.Cfg.BrowserIdleTTL)
+		servers[browserServer] = browserMCPConfig(m.a.Cfg)
 		cfg.MCPServers = servers
 		allow = append(allow, browserTools...)
 		if !req.fullReplace {
 			cfg.SystemPrompt += browserPrompt
+			if m.a.Cfg.BrowserEngine == config.BrowserEngineBlood {
+				cfg.SystemPrompt += bloodPrompt
+			}
 		}
 	}
 	if len(allow) > 0 {
@@ -628,12 +627,15 @@ const browserServer = "browser"
 // browserMCPConfig runs Playwright MCP against the box's shared browser
 // through agentrove-browser-mcp (sandbox/docker), which starts the browser
 // and playwright-mcp only once a tool is called.
-func browserMCPConfig(idle time.Duration) map[string]any {
+func browserMCPConfig(c *config.Config) map[string]any {
 	return map[string]any{
 		"type":    "stdio",
 		"command": "agentrove-browser-mcp",
 		"args":    []string{},
-		"env":     map[string]string{"AGENTROVE_BROWSER_IDLE_SECONDS": strconv.Itoa(int(idle.Seconds()))},
+		"env": map[string]string{
+			"AGENTROVE_BROWSER_IDLE_SECONDS": strconv.Itoa(int(c.BrowserIdleTTL.Seconds())),
+			"AGENTROVE_BROWSER_ENGINE":       c.BrowserEngine,
+		},
 	}
 }
 
@@ -658,7 +660,7 @@ var browserTools = func() []string {
 	return out
 }()
 
-const browserPrompt = "<browser>A headless Chromium runs in this box; use the mcp__browser__* tools to test web apps " +
+const browserPrompt = "<browser>A headless browser runs in this box; use the mcp__browser__* tools to test web apps " +
 	"(it starts on first use). Dev servers you run in the box are reachable from it at http://localhost:<port>. " +
 	"Browser tools can only read and write files in /tmp/playwright-mcp: screenshots and saved output land there " +
 	"(copy them elsewhere with Bash if needed), and a file to upload must be copied there first. " +
@@ -668,6 +670,14 @@ const browserPrompt = "<browser>A headless Chromium runs in this box; use the mc
 	"page.context().newCDPSession(page): Emulation.setTouchEmulationEnabled, and taps via Input.dispatchTouchEvent " +
 	"(page.touchscreen needs hasTouch, which an attached browser lacks); never Emulation.setEmitTouchEventsForMouse, " +
 	"which makes mouse input hang.</browser>\n"
+
+// bloodPrompt keeps an agent from "fixing" its app for a bug of the young
+// engine it is viewed in.
+const bloodPrompt = "<browser-engine>The browser is Blood Browser, a fast new engine that doesn't render or run " +
+	"everything like Chrome yet (no audio or video, and heavy pages can fail or time out). If a page fails, or looks " +
+	"or behaves wrong in a way the code doesn't explain, run `agentrove-browser use chromium` with Bash and check the " +
+	"page again before changing any code; `agentrove-browser use blood` switches back. Switching closes every tab in " +
+	"the box's browser, so navigate again afterwards.</browser-engine>\n"
 
 var artifactTools = []string{"mcp__agentrove__create_artifact", "mcp__agentrove__update_artifact",
 	"mcp__agentrove__edit_artifact", "mcp__agentrove__restore_artifact", "mcp__agentrove__get_artifact",
@@ -963,10 +973,10 @@ func (m *Module) startTurn(ctx context.Context, in startInput) (app.ChatTurnResu
 	return res, nil
 }
 
-// bumpChatForTurn moves the chat to the top (restoring it when archived) and
+// bumpChatForTurn moves the chat to the top (bringing it back when settled) and
 // records the turn's settings as the source of truth for follow-ups.
 func (m *Module) bumpChatForTurn(ctx context.Context, chat *models.Chat, in startInput) error {
-	_, err := m.a.DB.ExecContext(ctx, `UPDATE chats SET updated_at = ?, last_model_id = ?, last_thinking_mode = ?, last_persona_name = ?, archived_at = NULL WHERE id = ?`,
+	_, err := m.a.DB.ExecContext(ctx, `UPDATE chats SET updated_at = ?, last_model_id = ?, last_thinking_mode = ?, last_persona_name = ?, settled_at = NULL WHERE id = ?`,
 		db.Now(), in.modelID, in.thinkingMode, in.persona, chat.ID)
 	return err
 }

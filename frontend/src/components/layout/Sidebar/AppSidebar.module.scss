@@ -14,6 +14,7 @@
   // Rows paint it too, so the actions laid over their end hide the title.
   --sidebar-surface: var(--theme-surface-chrome);
   background-color: var(--sidebar-surface);
+  border-right: 1px solid var(--theme-border);
   transition-duration: var(--sidebar-transition-duration, 0ms);
   transition-timing-function: var(--easing-in-out);
 

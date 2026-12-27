@@ -181,15 +181,15 @@ func TestPushesContinueThePRThread(t *testing.T) {
 		t.Fatalf("comment run: %+v", h.last())
 	}
 
-	// An archived thread is continued (the chat runtime restores it).
-	if _, err := h.s.a.DB.Exec(`UPDATE chats SET archived_at = ? WHERE id = ?`, db.Now(), thread); err != nil {
+	// A settled thread is continued (the chat runtime brings it back).
+	if _, err := h.s.a.DB.Exec(`UPDATE chats SET settled_at = ? WHERE id = ?`, db.Now(), thread); err != nil {
 		t.Fatal(err)
 	}
 	h.repo.push(7, "ddd")
 	h.poll()
 	h.wantTurns(5)
 	if h.last().ChatID != thread {
-		t.Fatal("archived thread was not continued")
+		t.Fatal("settled thread was not continued")
 	}
 
 	// A deleted thread is replaced by a new one, which later pushes continue.

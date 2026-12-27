@@ -6,7 +6,7 @@ import { BaseModal } from '@/components/ui/shared/BaseModal/BaseModal';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { FloatingTooltip } from '@/components/ui/FloatingTooltip/FloatingTooltip';
 import { Textarea } from '@/components/ui/primitives/Textarea/Textarea';
-import { useActiveChat } from '@/hooks/useActiveChat';
+import { useChatStore } from '@/store/chatStore';
 import { useGitCommitMutation, useGitDiffQuery } from '@/hooks/queries/useSandboxQueries';
 import { useGenerateCommitMessageMutation } from '@/hooks/queries/useGitHubQueries';
 import { MAX_DIFF_LENGTH } from '@/config/constants';
@@ -18,7 +18,7 @@ interface CreateCommitDialogProps {
 
 export function CreateCommitDialog({ onClose }: CreateCommitDialogProps) {
   const titleId = useId();
-  const currentChat = useActiveChat();
+  const currentChat = useChatStore((s) => s.currentChat);
   const sandboxId = currentChat?.sandbox_id ?? '';
   const worktreeCwd = currentChat?.worktree_cwd ?? undefined;
   const commitMutation = useGitCommitMutation();

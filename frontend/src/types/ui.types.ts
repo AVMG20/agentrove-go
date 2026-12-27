@@ -30,65 +30,26 @@ export interface ModelSelectionState {
   toggleFavoriteModel: (modelId: string) => void;
 }
 
-// subagent: one subagent's prompt and activity, opened from the session panel.
-// artifact: a published artifact next to the chat (the /artifacts page, inline).
+// What the workspace shows, one at a time; every view but the chat leads back
+// to it. subagent: one subagent's prompt, steps and result. artifact: a
+// published artifact (the /artifacts page, inline).
 export type ViewType = 'agent' | 'diff' | 'terminal' | 'browser' | 'subagent' | 'artifact';
 
-export const MAX_CHAT_PANES = 4;
-export type SplitSlot = 1 | 2 | 3;
-
-// Split tiles use :split-N; primary non-agent tiles stay bare (agent:primary is the exception).
-export type AgentTileId = 'agent:primary' | `agent:split-${SplitSlot}`;
-export type SplitTileId = `${ViewType}:split-${SplitSlot}`;
-export type NonAgentTileId =
-  | Exclude<ViewType, 'agent'>
-  | Exclude<SplitTileId, `agent:split-${SplitSlot}`>;
-export type TileId = AgentTileId | NonAgentTileId;
-
-// 'row' = side by side; 'column' = stacked below.
-export type SplitDirection = 'row' | 'column';
-
-// Restored when the chat is revisited.
-export interface WorkspaceLayout {
-  openTabs: TileId[];
-  visibleLayout: TileId[][];
+export interface ViewState {
+  view: ViewType;
+  // The chat `view` belongs to; null on the new-thread page.
+  viewChatId: string | null;
+  // The view each chat was left on, for coming back to it.
+  viewByChat: Record<string, ViewType>;
 }
 
-export interface SplitViewState {
-  // Always includes at least 'agent:primary'. Hidden open tiles stay mounted (terminal state).
-  openTabs: TileId[];
-  // Rows of tiles (stack vertically; tiles in a row sit side by side). Always ≥1 tile.
-  visibleLayout: TileId[][];
-  // Chats in the three additional panes; primary is the route param.
-  splitChatIds: string[];
-  // Last-interacted agent pane — pane-scoped shortcuts (e.g. diff) target this chat.
-  activeAgentTile: AgentTileId;
-  // Exact last-touched pane (tab highlight). Unlike activeAgentTile, not just primary vs split slot.
-  focusedTile: TileId | null;
-  // Per-chat saved tabs; excludes split-chat tiles (rebuild effects restore those).
-  layoutsByChat: Record<string, WorkspaceLayout>;
-  // Which chat owns live openTabs/visibleLayout (save-on-switch).
-  currentWorkspaceChatId: string | null;
-}
-
-export interface SplitViewActions {
-  // Full-screen toggle for a view on the active agent pane.
+export interface ViewActions {
+  showView: (view: ViewType) => void;
+  // Shows the view, or with `toggle` goes back to the chat when it's showing.
   toggleView: (view: ViewType, toggle: boolean) => void;
-  addViewToSplit: (view: ViewType, direction: SplitDirection) => void;
-  removeTab: (tileId: TileId) => void;
-  // Single agent view; tears down split chats (landing page).
-  resetWorkspace: () => void;
-  // Stash outgoing + restore incoming chat tabs (chat navigation).
-  loadWorkspaceForChat: (chatId: string) => void;
-  // Persist current tabs (leaving the chat page).
-  stashWorkspace: () => void;
-  openChatInSplit: (chatId: string) => void;
-  rebuildSplitLayout: () => void;
-  closeSplitChat: (chatId?: string) => void;
-  activateTab: (tileId: TileId) => void;
-  // Sets focusedTile + activeAgentTile so tab and pane clicks stay consistent.
-  focusTile: (tileId: TileId) => void;
-  // Drop deleted chat's workspace/terminal state so localStorage doesn't grow forever.
+  // A page's chat (null: the new-thread page) comes on screen.
+  enterChat: (chatId: string | null) => void;
+  // Drop deleted chat's view/terminal state so localStorage doesn't grow forever.
   cleanupChat: (chatId: string) => void;
   cleanupAllChats: () => void;
 }

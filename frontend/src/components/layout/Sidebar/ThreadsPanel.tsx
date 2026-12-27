@@ -1,73 +1,71 @@
 import { useEffect, useMemo, useCallback, useRef } from 'react';
 import { useMatch, useNavigate } from 'react-router-dom';
-import type { Chat } from '@/types/chat.types';
+import clsx from 'clsx';
 import { useSidebarChatLists } from '@/hooks/queries/useSidebarChatLists';
-import { useUIStore } from '@/store/uiStore';
+import { NO_PROJECT, useUIStore } from '@/store/uiStore';
 import { useStreamStore } from '@/store/streamStore';
 import { useBlockedChatIds } from '@/hooks/useBlockedChatIds';
 import { useWorkingChatIds } from '@/hooks/useWorkingChatIds';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useChatQuery } from '@/hooks/queries/useChatQueries';
-import { useWorkspacesList, useWorkspacesQuery } from '@/hooks/queries/useWorkspaceQueries';
-import {
-  useSettingsQuery,
-  useUpdateSidebarFolderOrderMutation,
-} from '@/hooks/queries/useSettingsQueries';
-import toast from 'react-hot-toast';
-import { ActiveThreads } from './ActiveThreads';
-import { SidebarActions } from './SidebarActions';
-import { SidebarChatList } from './SidebarChatList';
-import { SidebarProjectChips } from './SidebarProjectChips';
+import { useScratchWorkspaceQuery, useWorkspacesList } from '@/hooks/queries/useWorkspaceQueries';
+import { ProjectMenu } from './ProjectMenu';
+import { SettledThreads } from './SettledThreads';
 import { SidebarOverlays } from './SidebarOverlays';
 import { type ChatRowProps } from './SidebarChatRow';
-import { buildRecentChatSections, moveFolder, type FolderDropPlacement } from './sidebarGrouping';
-import { useActiveSessions } from './useActiveSessions';
+import { SidebarTop } from './SidebarTop';
+import { ThreadCard } from './ThreadCard';
+import { ThreadGroupHeader } from './ThreadGroupHeader';
+import { SETTLE_AFTER_MS } from './threadGroups';
 import { useSidebarChatActions } from './useSidebarChatActions';
 import { useSidebarWorkspaceActions } from './useSidebarWorkspaceActions';
-import { countActiveSidebarFilters, dropMissingWorkspaceFilter } from '@/store/sidebarFilters';
+import { useThreadGroups, useWorkStartTimes } from './useThreadGroups';
 import styles from './ThreadsPanel.module.scss';
 
-// The sidebar's thread browser: primary actions and the chat list.
-// Selection comes from the route; the open chat record is read from
-// the same query cache the page uses, so this adds no requests.
+const WORKING_KEY = 'working';
+
+// The sidebar's threads: what needs the user on top, agents at work below it,
+// and everything done with folded away at the bottom.
+// Selection comes from the route; the open chat record is read from the same
+// query cache the page uses, so this adds no requests.
 export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
+  const isHome = useMatch('/') !== null;
   const selectedChatId = useMatch('/chat/:chatId')?.params.chatId ?? null;
   const workspaces = useWorkspacesList();
   const { data: selectedChat } = useChatQuery(selectedChatId ?? undefined);
   const selectedChatWorkspaceId = selectedChat?.workspace_id;
-  // Chats whose stream finished successfully since last viewed — drives the "Done" badge
+  // Chats whose stream finished successfully since last viewed: "Done".
   const completedChatIds = useStreamStore((state) => state.completedChatIds);
-  const splitChatIds = useUIStore((state) => state.splitChatIds);
   const streamingChatIdSet = useWorkingChatIds();
   // Chats with a pending plan/permission request or agent question form — the
   // agent is blocked on the user.
   const blockedChatIdSet = useBlockedChatIds();
-  // Filters apply client-side over loaded pages. Lives in the persisted uiStore
-  // so reloads keep the narrowed view.
-  const filters = useUIStore((state) => state.sidebarFilters);
-  const { isSuccess: workspacesLoaded } = useWorkspacesQuery();
-  useEffect(() => {
-    if (!workspacesLoaded) return;
-    const next = dropMissingWorkspaceFilter(
-      filters,
-      workspaces.map((w) => w.id),
-    );
-    if (next !== filters) useUIStore.getState().setSidebarFilters(next);
-  }, [workspacesLoaded, workspaces, filters]);
-
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // A picked project that is gone shows all of them again.
+  const pickedProject = useUIStore((state) => state.projectFilter);
+  const project =
+    pickedProject === NO_PROJECT || workspaces.some((ws) => ws.id === pickedProject)
+      ? pickedProject
+      : null;
+  // Threads without a project live in a hidden workspace of their own.
+  const { data: scratchWorkspace } = useScratchWorkspaceQuery(project === NO_PROJECT);
+  const projectId = project === NO_PROJECT ? scratchWorkspace?.id : (project ?? undefined);
+  const isProjectKnown = project === null || projectId !== undefined;
 
   const {
     pinnedChats,
     recentChats,
     workspaceBadgeById,
+    recentTotal,
     isLoadingChats,
     hasMore,
     isFetchingMore,
+    loadMoreFailed,
     loadMore,
-  } = useSidebarChatLists(workspaces);
+  } = useSidebarChatLists(workspaces, { workspaceId: projectId, enabled: isProjectKnown });
 
   const chatActions = useSidebarChatActions({
     selectedChatId,
@@ -83,104 +81,56 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
     scrollContainerRef,
   });
 
-  const hasAnyContent = pinnedChats.length > 0 || recentChats.length > 0;
-  const allChats = useMemo(() => [...recentChats, ...pinnedChats], [pinnedChats, recentChats]);
-  const chatsById = useMemo(() => new Map(allChats.map((chat) => [chat.id, chat])), [allChats]);
+  const loadedChats = useMemo(() => [...pinnedChats, ...recentChats], [pinnedChats, recentChats]);
+  const threads = useThreadGroups({
+    loaded: loadedChats,
+    isLoading: isLoadingChats || !isProjectKnown,
+    workspaceId: projectId,
+    blocked: blockedChatIdSet,
+    working: streamingChatIdSet,
+    completed: completedChatIds,
+  });
+  const startTimes = useWorkStartTimes();
+  const settledOpen = useUIStore((state) => state.settledOpen);
+  const workingOpen = useUIStore((state) => !state.sidebarCollapsed.includes(WORKING_KEY));
 
-  const groupBy = filters.groupBy;
-  const activeSessions = useActiveSessions(streamingChatIdSet, completedChatIds);
-  // Sorting or filtering by status already says which threads are active.
-  const showActive = groupBy !== 'status' && filters.statuses.length === 0;
-  const activeIds = useMemo(
-    () => new Set(showActive ? activeSessions.map((session) => session.chatId) : []),
-    [showActive, activeSessions],
-  );
+  // Anything recent enough to be in the inbox has to be loaded to show there.
+  const oldestLoaded = recentChats[recentChats.length - 1]?.updated_at;
+  useEffect(() => {
+    // After a failure it's up to the Load more button, or this would never stop.
+    if (!hasMore || isFetchingMore || loadMoreFailed || !oldestLoaded) return;
+    if (Date.now() - Date.parse(oldestLoaded) < SETTLE_AFTER_MS) loadMore();
+  }, [hasMore, isFetchingMore, loadMoreFailed, oldestLoaded, loadMore]);
 
-  const hasActiveFilters = countActiveSidebarFilters(filters) > 0;
-  // Status filters OR together (any selected badge state matches); workspace ANDs with them.
-  const chatMatchesFilters = useCallback(
-    (chat: Chat) => {
-      if (activeIds.has(chat.id)) return false;
-      if (filters.workspaceId && chat.workspace_id !== filters.workspaceId) return false;
-      if (filters.statuses.length === 0) return true;
-      return (
-        (filters.statuses.includes('unread') && chat.unread) ||
-        (filters.statuses.includes('running') && streamingChatIdSet.has(chat.id)) ||
-        (filters.statuses.includes('done') && completedChatIds.has(chat.id)) ||
-        (filters.statuses.includes('needs-you') && blockedChatIdSet.has(chat.id))
-      );
-    },
-    [filters, activeIds, streamingChatIdSet, completedChatIds, blockedChatIdSet],
-  );
-  const visiblePinnedChats = useMemo(
-    () => pinnedChats.filter(chatMatchesFilters),
-    [pinnedChats, chatMatchesFilters],
-  );
-  const visibleRecentChats = useMemo(
-    () => recentChats.filter(chatMatchesFilters),
-    [recentChats, chatMatchesFilters],
-  );
-  const hasVisibleContent = visiblePinnedChats.length > 0 || visibleRecentChats.length > 0;
-
-  // Saved with the user's settings, so every tab and device shares it.
-  const folderOrder = useSettingsQuery().data?.sidebar_folder_order;
-  const updateFolderOrder = useUpdateSidebarFolderOrderMutation();
-
-  const recentChatSections = useMemo(
-    () =>
-      buildRecentChatSections({
-        groupBy,
-        visibleRecentChats,
-        workspaceBadgeById,
-        blockedChatIdSet,
-        streamingChatIdSet,
-        completedChatIds,
-        folderOrder,
-      }),
-    [
-      groupBy,
-      visibleRecentChats,
-      workspaceBadgeById,
-      blockedChatIdSet,
-      streamingChatIdSet,
-      completedChatIds,
-      folderOrder,
-    ],
-  );
-
-  const handleMoveFolder = (key: string, targetKey: string, placement: FolderDropPlacement) => {
-    // Every known project goes in with the folders on screen, so the first drop
-    // already places folders that only show up later (Load more, filters).
-    const currentKeys = [
-      ...recentChatSections.map((section) => section.key),
-      ...workspaces.map((workspace) => workspace.id),
-    ];
-    const next = moveFolder(folderOrder, currentKeys, key, targetKey, placement);
-    if (!next) return;
-    updateFolderOrder.mutate(next, {
-      onError: () => toast.error('Failed to save the folder order'),
-    });
-  };
+  // The server knows how many more there are.
+  const settledCount = threads.settled.length + (hasMore ? recentTotal - recentChats.length : 0);
+  const hasSettled = threads.settled.length > 0 || hasMore;
 
   // Opening a chat (or watching it finish while open) counts as seeing the
-  // completion — clear its Done badge. Covers every open path since both ids
-  // are route/layout-derived, not sidebar-click-derived.
+  // completion — clear its Done badge.
   useEffect(() => {
-    const store = useStreamStore.getState();
     if (selectedChatId && completedChatIds.has(selectedChatId)) {
-      store.clearCompleted(selectedChatId);
+      useStreamStore.getState().clearCompleted(selectedChatId);
     }
-    for (const splitChatId of splitChatIds) {
-      if (completedChatIds.has(splitChatId)) store.clearCompleted(splitChatId);
-    }
-  }, [selectedChatId, splitChatIds, completedChatIds]);
+  }, [selectedChatId, completedChatIds]);
 
   const handleNewChat = useCallback(() => {
-    navigate('/');
+    // In the project being looked at, else wherever the page picks.
+    navigate(
+      '/',
+      project ? { state: { workspaceId: project === NO_PROJECT ? null : project } } : undefined,
+    );
     if (isMobile) {
       useUIStore.getState().setSidebarOpen(false);
     }
-  }, [navigate, isMobile]);
+  }, [navigate, isMobile, project]);
+
+  const handlePickProject = (next: string | null) => {
+    useUIStore.getState().setProjectFilter(next);
+    // On the new-thread page the composer follows along.
+    if (next && isHome)
+      navigate('/', { state: { workspaceId: next === NO_PROJECT ? null : next } });
+  };
 
   const handleOpenSearch = useCallback(() => {
     useUIStore.getState().setCommandMenuOpen(true);
@@ -192,64 +142,94 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
 
   const rowProps: ChatRowProps = {
     selectedChatId,
-    splitChatIds,
     dropdownChatId: chatActions.dropdown?.chat.id ?? null,
     streamingChatIdSet,
     blockedChatIdSet,
     completedChatIdSet: completedChatIds,
     workspaceBadgeById,
     onChatSelect: chatActions.handleChatSelect,
-    onOpenInSplit: chatActions.showSplitAffordance ? chatActions.handleOpenInSplit : undefined,
-    canOpenChatInSplit: chatActions.canOpenChatInSplit,
     onDropdownClick: chatActions.handleDropdownClick,
     onChatMenuAt: chatActions.handleChatMenuAt,
-    onArchive: chatActions.handleArchiveChat,
-    onOpenWorkspaceMenu: workspaceActions.handleWorkspaceContextMenu,
-    onWorkspaceMenuAt: workspaceActions.handleWorkspaceMenuAt,
+    onSettle: chatActions.handleSettleChat,
   };
 
   return (
-    <div className={styles.panel} hidden={hidden}>
-      <SidebarActions onNewChat={handleNewChat} onOpenSearch={handleOpenSearch} />
-
-      <SidebarProjectChips
-        chats={allChats}
-        workspaceBadgeById={workspaceBadgeById}
-        filters={filters}
-        onChange={(next) => useUIStore.getState().setSidebarFilters(next)}
-      />
-
-      <SidebarChatList
-        scrollContainerRef={scrollContainerRef}
-        isLoadingChats={isLoadingChats}
-        hasAnyContent={hasAnyContent}
-        visiblePinnedChats={visiblePinnedChats}
-        visibleRecentChats={visibleRecentChats}
-        isFilteredEmpty={hasActiveFilters && !hasVisibleContent}
-        activeThreads={
-          activeIds.size > 0 && (
-            <ActiveThreads sessions={activeSessions} chatsById={chatsById} rowProps={rowProps} />
-          )
+    <div ref={scrollContainerRef} className={styles.panel} hidden={hidden}>
+      <SidebarTop
+        onNewChat={handleNewChat}
+        onOpenSearch={handleOpenSearch}
+        projectMenu={
+          <ProjectMenu
+            workspaces={workspaces}
+            selected={project}
+            onSelect={handlePickProject}
+            onOpenOptions={workspaceActions.handleOpenOptions}
+          />
         }
-        recentChatSections={recentChatSections}
-        rowProps={rowProps}
-        filters={filters}
-        onChangeFilters={(next) => useUIStore.getState().setSidebarFilters(next)}
-        workspaceBadgeById={workspaceBadgeById}
-        hasMore={hasMore}
-        isFetchingMore={isFetchingMore}
-        onLoadMore={loadMore}
-        onNewWorkspaceThread={workspaceActions.handleNewWorkspaceThread}
-        onMoveFolder={handleMoveFolder}
       />
 
-      <SidebarOverlays
-        chat={chatActions}
-        workspace={workspaceActions}
-        workspaces={workspaces}
-        folderKeys={groupBy === 'workspace' ? recentChatSections.map((section) => section.key) : []}
-        onMoveFolder={handleMoveFolder}
-      />
+      <div className={styles.lists}>
+        <section aria-label="Threads" className={styles.inbox}>
+          {threads.inbox.map((chat) => (
+            <ThreadCard key={chat.id} chat={chat} rowProps={rowProps} />
+          ))}
+          {threads.inbox.length === 0 && !isLoadingChats && (
+            <p className={styles.empty}>
+              {hasSettled || threads.working.length > 0 ? 'Nothing needs you' : 'No threads yet'}
+            </p>
+          )}
+        </section>
+
+        {threads.working.length > 0 && (
+          <section aria-label="Working threads" className={styles.working}>
+            <ThreadGroupHeader
+              title="Working"
+              count={String(threads.working.length)}
+              isOpen={workingOpen}
+              onToggle={() => useUIStore.getState().toggleSidebarCollapsed(WORKING_KEY)}
+            />
+            {workingOpen && (
+              <div className={styles['working-list']}>
+                {threads.working.map((chat) => (
+                  <ThreadCard
+                    key={chat.id}
+                    chat={chat}
+                    rowProps={rowProps}
+                    startedAt={startTimes.get(chat.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {hasSettled && (
+          <section
+            aria-label="Settled threads"
+            className={clsx(styles.settled, settledOpen && styles['settled--open'])}
+          >
+            <ThreadGroupHeader
+              title="Settled"
+              count={String(settledCount)}
+              isOpen={settledOpen}
+              onToggle={() => useUIStore.getState().setSettledOpen(!settledOpen)}
+            />
+            {settledOpen && (
+              <div className={styles['settled-list']}>
+                <SettledThreads
+                  chats={threads.settled}
+                  rowProps={rowProps}
+                  hasMore={hasMore}
+                  isFetchingMore={isFetchingMore}
+                  onLoadMore={loadMore}
+                />
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+
+      <SidebarOverlays chat={chatActions} workspace={workspaceActions} workspaces={workspaces} />
     </div>
   );
 }

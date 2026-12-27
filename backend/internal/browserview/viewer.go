@@ -18,9 +18,14 @@ const (
 	// Frames the client may hold unacked; more would only queue up behind a
 	// slow link.
 	maxInflight = 2
-	// Frame rate cap: Chromium sends the next frame only after an ack.
-	minFrameInterval = time.Second / 15
-	jpegQuality      = 70
+	// Frame rate caps: Chromium sends the next frame only after an ack. While
+	// the user isn't touching the page (watching the agent, an animation
+	// running), fewer frames do.
+	minFrameInterval  = time.Second / 15
+	idleFrameInterval = time.Second / 6
+	// How long after the last input the full rate holds.
+	interactiveFor = 3 * time.Second
+	jpegQuality    = 70
 
 	defaultScreencastWidth  = 1280
 	defaultScreencastHeight = 800
@@ -83,6 +88,10 @@ type viewer struct {
 	acked      int64 // last frame the client drew
 	pendingAck *int  // Chromium's frame session id, ack deferred
 	lastAck    time.Time
+	lastInput  time.Time
+	// pointer is the last queued move or wheel turn, while it is the last
+	// input queued: newer ones merge into it until it is sent.
+	pointer *pointerInput
 
 	ackTimer  *time.Timer
 	castTimer *time.Timer
@@ -120,7 +129,11 @@ func (v *viewer) call(ctx context.Context, timeout time.Duration, session, metho
 // enqueue runs a user command on the ordered worker and background on the
 // control worker. Neither blocks the loop: when a worker is backed up (a hung
 // page), the command is refused and the user told, never dropped silently.
-func (v *viewer) enqueue(f func()) bool { return v.submit(v.work, f) }
+func (v *viewer) enqueue(f func()) bool {
+	// What comes after must not overtake it by merging into an earlier move.
+	v.pointer = nil
+	return v.submit(v.work, f)
+}
 
 func (v *viewer) background(f func()) bool { return v.submit(v.control, f) }
 
@@ -382,7 +395,11 @@ func (v *viewer) maybeAck(ctx context.Context) {
 	if v.pendingAck == nil || v.seq-v.acked >= maxInflight {
 		return
 	}
-	if wait := minFrameInterval - time.Since(v.lastAck); wait > 0 {
+	interval := minFrameInterval
+	if time.Since(v.lastInput) > interactiveFor {
+		interval = idleFrameInterval
+	}
+	if wait := interval - time.Since(v.lastAck); wait > 0 {
 		v.ackTimer.Reset(wait)
 		return
 	}
@@ -627,6 +644,70 @@ func (v *viewer) onFrame(ctx context.Context, params json.RawMessage) {
 	v.maybeAck(ctx)
 }
 
+// noteInput marks the user as interacting, which raises the frame rate at
+// once: an ack waiting out the idle interval is due sooner.
+func (v *viewer) noteInput(ctx context.Context) {
+	idle := time.Since(v.lastInput) > interactiveFor
+	v.lastInput = time.Now()
+	if idle {
+		v.maybeAck(ctx)
+	}
+}
+
+// pointerInput is a mouse move or wheel turn waiting for the input worker.
+type pointerInput struct {
+	session string
+	mu      sync.Mutex
+	params  map[string]any // nil once sent
+}
+
+// merge folds a newer move or wheel turn into p: a move replaces the last
+// one, wheel deltas add up. It reports false when p was already sent or is
+// another kind of input.
+func (p *pointerInput) merge(session string, params map[string]any) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.params == nil || p.session != session || p.params["type"] != params["type"] ||
+		p.params["buttons"] != params["buttons"] || p.params["modifiers"] != params["modifiers"] {
+		return false
+	}
+	if params["type"] == "mouseWheel" {
+		for _, k := range []string{"deltaX", "deltaY"} {
+			params[k] = p.params[k].(float64) + params[k].(float64)
+		}
+	}
+	p.params = params
+	return true
+}
+
+func (p *pointerInput) take() map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	params := p.params
+	p.params = nil
+	return params
+}
+
+// pointerCall queues a move or wheel turn. The browser sends one per
+// animation frame and each waits for the page to handle it, so on a slow page
+// they would pile up and hold back the click after them.
+func (v *viewer) pointerCall(params map[string]any) {
+	sid := v.session
+	if sid == "" {
+		return
+	}
+	v.touch()
+	if v.pointer != nil && v.pointer.merge(sid, params) {
+		return
+	}
+	p := &pointerInput{session: sid, params: params}
+	if v.enqueue(func() {
+		_, _ = v.call(context.Background(), callTimeout, sid, "Input.dispatchMouseEvent", p.take())
+	}) {
+		v.pointer = p
+	}
+}
+
 func (v *viewer) inputCall(method string, params map[string]any) {
 	sid := v.session
 	if sid == "" {
@@ -691,6 +772,10 @@ func (v *viewer) browserCall(method string, params map[string]any) {
 
 func (v *viewer) onClient(ctx context.Context, m clientMsg) error {
 	switch m.Type {
+	case "mouse", "wheel", "key", "text":
+		v.noteInput(ctx)
+	}
+	switch m.Type {
 	case "ack":
 		if m.Seq > v.acked && m.Seq <= v.seq {
 			v.acked = m.Seq
@@ -698,10 +783,14 @@ func (v *viewer) onClient(ctx context.Context, m clientMsg) error {
 		v.maybeAck(ctx)
 	case "mouse":
 		if p, err := mouseParams(m); err == nil {
-			v.inputCall("Input.dispatchMouseEvent", p)
+			if m.Event == "move" {
+				v.pointerCall(p)
+			} else {
+				v.inputCall("Input.dispatchMouseEvent", p)
+			}
 		}
 	case "wheel":
-		v.inputCall("Input.dispatchMouseEvent", wheelParams(m))
+		v.pointerCall(wheelParams(m))
 	case "key":
 		if p, err := keyParams(m); err == nil {
 			v.inputCall("Input.dispatchKeyEvent", p)

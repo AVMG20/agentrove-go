@@ -31,7 +31,6 @@ interface ChatSessionOrchestratorProps {
   fetchedMessages: Message[];
   hasFetchedMessages: boolean;
   messagesQuery: ReturnType<typeof useInfiniteMessagesQuery>;
-  useRouteInitialPrompt?: boolean;
   children: ReactNode;
 }
 
@@ -41,7 +40,6 @@ export function ChatSessionOrchestrator({
   fetchedMessages,
   hasFetchedMessages,
   messagesQuery,
-  useRouteInitialPrompt = true,
   children,
 }: ChatSessionOrchestratorProps) {
   const queryClient = useQueryClient();
@@ -101,8 +99,6 @@ export function ChatSessionOrchestrator({
     setInitialPromptSent,
     initialPromptFromRoute,
   } = useInitialPrompt();
-  const effectiveInitialPrompt = useRouteInitialPrompt ? initialPrompt : null;
-  const effectiveInitialPromptFromRoute = useRouteInitialPrompt ? initialPromptFromRoute : null;
 
   const { contextUsage, updateContextUsage } = useContextUsageState(
     chatId,
@@ -163,7 +159,7 @@ export function ChatSessionOrchestrator({
     fetchedMessages,
     chatId,
     selectedModelId,
-    initialPromptFromRoute: effectiveInitialPromptFromRoute,
+    initialPromptFromRoute,
     initialPromptSent,
     wasAborted,
     attachedFiles,
@@ -190,7 +186,7 @@ export function ChatSessionOrchestrator({
 
   useEffect(() => {
     if (
-      effectiveInitialPrompt &&
+      initialPrompt &&
       messages.length === 1 &&
       !isLoading &&
       !isStreaming &&
@@ -206,12 +202,12 @@ export function ChatSessionOrchestrator({
         clearAttachedFilesForChat: clearFiles,
       } = initialPromptActionsRef.current;
       const userMessage = messages[0];
-      send(effectiveInitialPrompt, cid, userMessage, files);
+      send(initialPrompt, cid, userMessage, files);
       setSent(true);
       clearFiles(cid);
     }
   }, [
-    effectiveInitialPrompt,
+    initialPrompt,
     messages,
     isLoading,
     isStreaming,

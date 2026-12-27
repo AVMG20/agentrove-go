@@ -1,4 +1,4 @@
-@use '@/styles/globals/typography' as type;
+@use '@/styles/globals/responsive' as responsive;
 
 // Positioning slots passed to FloatingTooltip wrappers (own our own layout)
 .mark {
@@ -8,6 +8,11 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+
+  // As tall as the title's line beside it.
+  @include responsive.media('touch') {
+    height: var(--space-6);
+  }
 }
 
 .title {
@@ -23,17 +28,4 @@
 
 .spinner {
   color: var(--theme-accent);
-}
-
-// The thread's project, a small tag before the time.
-.workspace {
-  @include type.type-meta;
-  @include type.type-overflow;
-  max-width: 40%;
-  flex-shrink: 0;
-  border-radius: var(--radius-sm);
-  background-color: var(--theme-surface-hover);
-  padding: 0 var(--space-1-5);
-  line-height: var(--space-5);
-  color: var(--theme-text-quaternary);
 }

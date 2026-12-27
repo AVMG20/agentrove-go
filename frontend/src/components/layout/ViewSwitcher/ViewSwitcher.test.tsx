@@ -30,7 +30,7 @@ afterEach(() => {
   cleanup();
   browserAvailable = true;
   artifacts = [];
-  useUIStore.setState({ artifactSeenByChat: {}, visibleLayout: [['agent:primary']] });
+  useUIStore.setState({ artifactSeenByChat: {}, view: 'agent' });
   vi.restoreAllMocks();
   window.innerWidth = 1024;
 });
@@ -62,10 +62,10 @@ describe('ViewSwitcher browser button', () => {
 });
 
 describe('ViewSwitcher hints', () => {
-  it('shows shortcut and split hints on desktop', () => {
+  it('shows shortcut hints on desktop', () => {
     renderSwitcher();
     const hints = screen.getAllByRole('tooltip').map((el) => el.textContent);
-    expect(hints.some((hint) => hint?.includes('right-click to split'))).toBe(true);
+    expect(hints.some((hint) => hint?.startsWith('Changes · '))).toBe(true);
   });
 
   it('drops them on a phone, where a tap would leave them stuck open', () => {
@@ -82,7 +82,7 @@ describe('ViewSwitcher artifact button', () => {
     expect(screen.queryByRole('button', { name: /artifact view/ })).toBeNull();
   });
 
-  it('opens the chat artifact beside it', () => {
+  it("opens the chat's artifact", () => {
     artifacts = [{ id: 'a1', updated_at: '2026-10-28T10:00:00Z' }];
     const toggleArtifact = vi.fn();
     vi.spyOn(useUIStore, 'getState').mockReturnValue({

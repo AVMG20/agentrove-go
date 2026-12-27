@@ -41,6 +41,14 @@ export function useCloseOnBack(isOpen: boolean, onClose: () => void): () => void
     return () => window.removeEventListener('popstate', onPopState);
   }, [isOpen]);
 
+  // Closed some other way: take our entry off, unless something is on top of it.
+  useEffect(() => {
+    if (isOpen || !tokenRef.current) return;
+    const isOnTop = overlayToken() === tokenRef.current;
+    tokenRef.current = null;
+    if (isOnTop) window.history.back();
+  }, [isOpen]);
+
   return useCallback(() => {
     if (tokenRef.current && overlayToken() === tokenRef.current) {
       // popstate then runs onClose.

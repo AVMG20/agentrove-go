@@ -19,7 +19,7 @@ import {
   noUsageReason,
   profileStatusLabel,
 } from '@/utils/profiles';
-import { formatResetInShort, summarizeWindow, windowKey, windowLabels } from '@/utils/planUsage';
+import { summarizeWindow, windowKey, windowLabels } from '@/utils/planUsage';
 import type { Profile, ProviderKind } from '@/types/profile.types';
 import type { AccountUsage, UsageWindow } from '@/types/usage.types';
 import { UsageBar } from './UsageBar';
@@ -42,10 +42,10 @@ type View = 'usage' | 'accounts';
 const providersSettings = (provider?: ProviderKind) =>
   provider ? `${settingsPath('providers')}?add=${provider}` : settingsPath('providers');
 
-// "2% 2h 9m": a window's use and time to reset, for the trigger.
+// "wk 62%": what a window has left, for the trigger.
 function windowText(window: UsageWindow, now: number): string {
-  const { used, resetLabel } = summarizeWindow(window, now);
-  return [`${Math.round(used)}%`, resetLabel].filter(Boolean).join(' ');
+  const { short } = windowLabels(window.window_seconds, window.name);
+  return `${short} ${summarizeWindow(window, now).left}%`;
 }
 
 function updatedLabel(fetchedAt: string, now: number): string {
@@ -118,17 +118,13 @@ export function AccountSwitcher({
   const first = onTrigger ? summarizeWindow(usage.windows[0], now) : null;
   // The composer keeps to the plan's windows; a model's own limit is in the card.
   const usageText = onTrigger
-    ? usage.windows
+    ? `${usage.windows
         .filter((w) => !w.name)
         .map((w) => windowText(w, now))
-        .join(' · ')
+        .join(' · ')} left`
     : '';
-  // Phones have room for the first window only, its reset to the hour: "5% 4h".
-  const compactUsage = first
-    ? [`${Math.round(first.used)}%`, first.resetIn != null && formatResetInShort(first.resetIn)]
-        .filter(Boolean)
-        .join(' ')
-    : '';
+  // Phones have room for the first window only.
+  const compactUsage = first ? `${first.left}% left` : '';
 
   const open = () => {
     // Without an account there's no usage to show: go straight to the list.
@@ -184,19 +180,20 @@ export function AccountSwitcher({
       {showUsage ? (
         <div className={styles.windows}>
           {usage.windows.map((w) => {
-            const { used, resetLabel, tone } = summarizeWindow(w, now);
+            const { left, resetLabel, tone } = summarizeWindow(w, now);
             const { long } = windowLabels(w.window_seconds, w.name);
             return (
               <div key={windowKey(w)} className={styles.window}>
                 <div className={styles['window-row']}>
                   <span className={styles['window-name']}>{long}</span>
-                  <span className={styles['window-used']}>{Math.round(used)}% used</span>
+                  <span className={styles['window-left']}>{left}% left</span>
                 </div>
-                <UsageBar used={used} tone={tone} label={`${long} usage`} />
-                <div className={clsx(styles['window-row'], styles['window-row--meta'])}>
-                  <span>{Math.round(100 - used)}% remaining</span>
-                  {resetLabel && <span>Resets in {resetLabel}</span>}
-                </div>
+                <UsageBar left={left} tone={tone} label={`${long} left`} />
+                {resetLabel && (
+                  <div className={clsx(styles['window-row'], styles['window-row--meta'])}>
+                    <span>Resets in {resetLabel}</span>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -327,7 +324,7 @@ export function AccountSwitcher({
           <span className={styles['trigger-warning']} title={profileStatusLabel(selected)} />
         )}
         {first && (
-          <UsageBar used={first.used} tone={first.tone} className={styles['trigger-bar']} />
+          <UsageBar left={first.left} tone={first.tone} className={styles['trigger-bar']} />
         )}
         {isMobile
           ? compactUsage && <span className={styles['trigger-usage-compact']}>{compactUsage}</span>
@@ -388,15 +385,15 @@ function AccountRow({
         </span>
         {hasWindows(usage) &&
           usage.windows.map((w) => {
-            const { used, resetLabel, tone } = summarizeWindow(w, now);
+            const { left, resetLabel, tone } = summarizeWindow(w, now);
             const { short, long } = windowLabels(w.window_seconds, w.name);
             return (
               <span key={windowKey(w)} className={styles['row-window']} title={long}>
                 <span className={styles['row-window-text']}>
                   <span>{[short, resetLabel].filter(Boolean).join(' · ')}</span>
-                  <span className={styles['row-window-used']}>{Math.round(used)}%</span>
+                  <span className={styles['row-window-left']}>{left}% left</span>
                 </span>
-                <UsageBar used={used} tone={tone} />
+                <UsageBar left={left} tone={tone} />
               </span>
             );
           })}

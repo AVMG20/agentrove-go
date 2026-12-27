@@ -7,33 +7,24 @@ import {
   MAX_SIDEBAR_WIDTH,
   DEFAULT_SIDEBAR_WIDTH,
   migrateUIState,
-  isSessionPanelShown,
 } from './uiStore';
 import { THEME_CYCLE } from '@/utils/theme';
 
 const state = () => useUIStore.getState();
 
-// jsdom's default innerWidth (1024) is above MOBILE_BREAKPOINT, so isDesktop()
-// is true here — the split/layout paths take their desktop branches.
 beforeEach(() => {
   localStorage.clear();
   useUIStore.setState({
     theme: 'dark',
     sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
-    openTabs: ['agent:primary'],
-    visibleLayout: [['agent:primary']],
-    splitChatIds: [],
-    activeAgentTile: 'agent:primary',
-    focusedTile: null,
-    layoutsByChat: {},
-    currentWorkspaceChatId: null,
-    openedFile: null,
-    composerSelectionsByChat: {},
+    view: 'agent',
+    viewChatId: null,
+    viewByChat: {},
     subagentByChat: {},
     artifactByChat: {},
+    openedFile: null,
+    composerSelectionsByChat: {},
     sessionPanelOpen: true,
-    sessionPanelOverride: false,
-    paneSizes: {},
   });
 });
 
@@ -118,382 +109,116 @@ describe('composer selections', () => {
   });
 });
 
-describe('loadWorkspaceForChat', () => {
-  it('defaults to a lone agent view on first visit', () => {
-    state().loadWorkspaceForChat('c1');
-    expect(state().currentWorkspaceChatId).toBe('c1');
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
+describe('views', () => {
+  it('starts on the chat and comes back to the view a chat was left on', () => {
+    state().enterChat('c1');
+    expect(state().view).toBe('agent');
+    state().showView('diff');
+    state().enterChat('c2');
+    expect(state().view).toBe('agent');
+    state().enterChat('c1');
+    expect(state().view).toBe('diff');
   });
 
-  it('stashes the outgoing chat layout and restores it on return', () => {
-    state().loadWorkspaceForChat('c1');
-    // Open the changes view for c1 so its layout is non-default.
-    state().toggleView('diff', false);
-    expect(state().visibleLayout.flat()).toContain('diff');
-
-    state().loadWorkspaceForChat('c2');
-    // c2 starts fresh...
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-
-    state().loadWorkspaceForChat('c1');
-    // ...and c1's stashed layout comes back.
-    expect(state().visibleLayout.flat()).toContain('diff');
-  });
-});
-
-describe('cleanupChat', () => {
-  it('drops the saved layout and clears the live pointer when it is current', () => {
-    state().loadWorkspaceForChat('c1');
-    state().toggleView('diff', false);
-    state().cleanupChat('c1');
-    expect('c1' in state().layoutsByChat).toBe(false);
-    expect(state().currentWorkspaceChatId).toBeNull();
-  });
-});
-
-describe('cleanupAllChats', () => {
-  it('resets the workspace and wipes all per-chat maps', () => {
-    state().loadWorkspaceForChat('c1');
-    state().toggleView('diff', false);
-    state().cleanupAllChats();
-    expect(state().layoutsByChat).toEqual({});
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-    expect(state().currentWorkspaceChatId).toBeNull();
-  });
-});
-
-describe('split chat', () => {
-  it('opens up to four chats using the specified agent grids', () => {
-    state().openChatInSplit('c2');
-    expect(state().splitChatIds).toEqual(['c2']);
-    expect(state().visibleLayout).toEqual([['agent:primary', 'agent:split-1']]);
-
-    state().openChatInSplit('c3');
-    expect(state().splitChatIds).toEqual(['c2', 'c3']);
-    expect(state().visibleLayout).toEqual([['agent:primary', 'agent:split-1', 'agent:split-2']]);
-
-    state().openChatInSplit('c4');
-    expect(state().splitChatIds).toEqual(['c2', 'c3', 'c4']);
-    expect(state().visibleLayout).toEqual([
-      ['agent:primary', 'agent:split-1'],
-      ['agent:split-2', 'agent:split-3'],
-    ]);
+  it('starts every new thread on its own page', () => {
+    state().enterChat('c1');
+    state().showView('terminal');
+    state().enterChat(null);
+    expect(state().view).toBe('agent');
+    state().showView('terminal');
+    state().enterChat('c1');
+    state().enterChat(null);
+    expect(state().view).toBe('agent');
   });
 
-  it('does not open a fifth chat', () => {
-    state().openChatInSplit('c2');
-    state().openChatInSplit('c3');
-    state().openChatInSplit('c4');
-    const before = state();
-    state().openChatInSplit('c5');
-    expect(state()).toBe(before);
-  });
-
-  it('focuses an existing split chat without duplicating it', () => {
-    state().openChatInSplit('c2');
-    state().openChatInSplit('c3');
-    useUIStore.setState({
-      openTabs: ['agent:primary'],
-      focusedTile: 'agent:primary',
-      activeAgentTile: 'agent:primary',
-    });
-
-    state().openChatInSplit('c2');
-
-    expect(state().splitChatIds).toEqual(['c2', 'c3']);
-    expect(state().focusedTile).toBe('agent:split-1');
-    expect(state().activeAgentTile).toBe('agent:split-1');
-    expect(state().openTabs).toEqual(['agent:primary', 'agent:split-1', 'agent:split-2']);
-    expect(state().visibleLayout).toEqual([['agent:primary', 'agent:split-1', 'agent:split-2']]);
-  });
-
-  it('closes a middle slot and compacts higher tile suffixes', () => {
-    state().openChatInSplit('c2');
-    state().openChatInSplit('c3');
-    state().openChatInSplit('c4');
-    useUIStore.setState({
-      openTabs: [
-        'agent:primary',
-        'agent:split-1',
-        'agent:split-2',
-        'diff:split-2',
-        'agent:split-3',
-        'terminal:split-3',
-      ],
-      visibleLayout: [
-        ['agent:primary', 'agent:split-1'],
-        ['diff:split-2', 'agent:split-3', 'terminal:split-3'],
-      ],
-      focusedTile: 'terminal:split-3',
-      activeAgentTile: 'agent:split-3',
-    });
-
-    state().closeSplitChat('c3');
-
-    expect(state().splitChatIds).toEqual(['c2', 'c4']);
-    expect(state().openTabs).toEqual([
-      'agent:primary',
-      'agent:split-1',
-      'agent:split-2',
-      'terminal:split-2',
-    ]);
-    expect(state().visibleLayout).toEqual([
-      ['agent:primary', 'agent:split-1'],
-      ['agent:split-2', 'terminal:split-2'],
-    ]);
-    expect(state().focusedTile).toBe('terminal:split-2');
-    expect(state().activeAgentTile).toBe('agent:split-2');
-  });
-
-  it('keeps a visible non-agent tile when closing the first of two split chats', () => {
-    state().openChatInSplit('c2');
-    state().openChatInSplit('c3');
-    useUIStore.setState({
-      openTabs: ['agent:primary', 'agent:split-1', 'agent:split-2', 'terminal:split-2'],
-      visibleLayout: [['agent:primary', 'agent:split-1', 'terminal:split-2']],
-      focusedTile: 'terminal:split-2',
-      activeAgentTile: 'agent:split-2',
-    });
-
-    state().closeSplitChat('c2');
-
-    expect(state().splitChatIds).toEqual(['c3']);
-    expect(state().visibleLayout).toEqual([['agent:primary', 'terminal:split-1']]);
-    expect(state().focusedTile).toBe('terminal:split-1');
-    expect(state().activeAgentTile).toBe('agent:split-1');
-  });
-
-  it('rebuilds the agent grid without changing focus', () => {
-    state().openChatInSplit('c2');
-    state().openChatInSplit('c3');
-    useUIStore.setState({
-      openTabs: ['agent:primary', 'terminal:split-2'],
-      visibleLayout: [['terminal:split-2']],
-      focusedTile: 'terminal:split-2',
-      activeAgentTile: 'agent:split-2',
-    });
-
-    state().rebuildSplitLayout();
-
-    expect(state().openTabs).toEqual([
-      'agent:primary',
-      'terminal:split-2',
-      'agent:split-1',
-      'agent:split-2',
-    ]);
-    expect(state().visibleLayout).toEqual([['agent:primary', 'agent:split-1', 'agent:split-2']]);
-    expect(state().focusedTile).toBe('terminal:split-2');
-    expect(state().activeAgentTile).toBe('agent:split-2');
-  });
-
-  it('closes all split chats and their views', () => {
-    state().openChatInSplit('c2');
-    state().focusTile('agent:split-1');
-    state().toggleView('diff', false);
-    state().closeSplitChat();
-
-    expect(state().splitChatIds).toEqual([]);
-    expect(state().openTabs.some((tile) => tile.includes(':split-'))).toBe(false);
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-    expect(state().activeAgentTile).toBe('agent:primary');
-  });
-});
-
-describe('persist migration', () => {
-  it('migrates the legacy split chat and tile suffix to slot one', () => {
-    const legacyChatKey = 'secondary' + 'ChatId';
-    const legacySuffix = ':second' + 'ary';
-    const migrated = migrateUIState(
-      {
-        [legacyChatKey]: 'c2',
-        openTabs: ['agent:primary', `agent${legacySuffix}`, `terminal${legacySuffix}`],
-        visibleLayout: [['agent:primary', `agent${legacySuffix}`]],
-      },
-      0,
-    );
-
-    expect(migrated).toEqual({
-      splitChatIds: ['c2'],
-      openTabs: ['agent:primary', 'agent:split-1', 'terminal:split-1'],
-      visibleLayout: [['agent:primary', 'agent:split-1']],
-    });
-  });
-});
-
-describe('layouts saved with the removed code editor', () => {
-  const rehydrate = async (saved: object, version = 1) => {
-    localStorage.setItem('ui-storage', JSON.stringify({ state: saved, version }));
-    await useUIStore.persist.rehydrate();
-  };
-
-  it('drops the editor pane and keeps the views beside it', async () => {
-    await rehydrate({
-      openTabs: ['agent:primary', 'editor', 'terminal', 'editor:split-1'],
-      visibleLayout: [['agent:primary', 'editor'], ['editor:split-1'], ['terminal']],
-      editorByChat: { c1: { open: ['a.ts'], selected: 'a.ts' } },
-    });
-    expect(state().openTabs).toEqual(['agent:primary', 'terminal']);
-    expect(state().visibleLayout).toEqual([['agent:primary'], ['terminal']]);
-  });
-
-  it('shows the chat when the editor was the only pane', async () => {
-    await rehydrate({ openTabs: ['editor'], visibleLayout: [['editor']] });
-    expect(state().openTabs).toEqual(['agent:primary']);
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-  });
-
-  it('drops it from the oldest saved version too', async () => {
-    await rehydrate({ openTabs: ['agent:primary', 'editor'], visibleLayout: [['editor']] }, 0);
-    expect(state().openTabs).toEqual(['agent:primary']);
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-  });
-});
-
-describe('removeTab', () => {
-  it('never closes the base agent tab', () => {
-    const before = state();
-    state().removeTab('agent:primary');
-    expect(useUIStore.getState()).toBe(before);
-  });
-
-  it('closes a view and lands focus back on an agent pane', () => {
-    state().toggleView('diff', false);
-    expect(state().visibleLayout.flat()).toContain('diff');
-    state().removeTab('diff');
-    expect(state().openTabs).not.toContain('diff');
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-  });
-
-  it('closes only the chat owned by a split agent tile', () => {
-    state().openChatInSplit('c2');
-    state().openChatInSplit('c3');
-
-    state().removeTab('agent:split-1');
-
-    expect(state().splitChatIds).toEqual(['c3']);
-    expect(state().openTabs).toEqual(['agent:primary', 'agent:split-1']);
-  });
-});
-
-describe('resetWorkspace', () => {
-  it('collapses to a single agent view and detaches from the chat', () => {
-    state().openChatInSplit('c2');
-    state().loadWorkspaceForChat('c1');
-    state().resetWorkspace();
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-    expect(state().splitChatIds).toEqual([]);
-    expect(state().currentWorkspaceChatId).toBeNull();
-    expect(state().focusedTile).toBeNull();
+  it('toggles back to the chat', () => {
+    state().toggleView('browser', true);
+    expect(state().view).toBe('browser');
+    state().toggleView('terminal', true);
+    expect(state().view).toBe('terminal');
+    state().toggleView('terminal', false);
+    expect(state().view).toBe('terminal');
+    state().toggleView('terminal', true);
+    expect(state().view).toBe('agent');
   });
 });
 
 describe('toggleSubagent', () => {
-  it('opens the subagent next to the chat and closes it on a second click', () => {
+  it('shows a subagent in place of the chat and leads back on a second click', () => {
     state().toggleSubagent('c1', 'a1');
-    expect(state().visibleLayout).toEqual([['agent:primary', 'subagent']]);
-    expect(state().subagentByChat).toEqual({ c1: 'a1' });
-    expect(state().focusedTile).toBe('subagent');
-
-    state().toggleSubagent('c1', 'a1');
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-    expect(state().openTabs).toEqual(['agent:primary']);
-  });
-
-  it('switches an open pane to another subagent instead of closing it', () => {
-    state().toggleSubagent('c1', 'a1');
+    expect(state().view).toBe('subagent');
     state().toggleSubagent('c1', 'a2');
-    expect(state().visibleLayout).toEqual([['agent:primary', 'subagent']]);
-    expect(state().subagentByChat).toEqual({ c1: 'a2' });
-  });
-
-  it('opens and closes the list of subagents', () => {
-    state().toggleSubagent('c1', 'a1');
-    state().toggleSubagent('c1', null);
-    expect(state().subagentByChat).toEqual({});
-    expect(state().visibleLayout).toEqual([['agent:primary', 'subagent']]);
-    state().toggleSubagent('c1', null);
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-  });
-
-  it("opens a split chat's subagent in that chat's slot", () => {
-    useUIStore.setState({ splitChatIds: ['c2'] });
-    state().toggleSubagent('c2', 'a1');
-    expect(state().visibleLayout).toEqual([['agent:primary', 'subagent:split-1']]);
+    expect([state().view, state().subagentByChat.c1]).toEqual(['subagent', 'a2']);
+    state().toggleSubagent('c1', 'a2');
+    expect(state().view).toBe('agent');
   });
 });
 
 describe('toggleArtifact', () => {
-  it('opens the artifact beside its chat and closes it on a second click', () => {
-    state().toggleArtifact('c1', 'a1');
-    expect(state().visibleLayout).toEqual([['agent:primary', 'artifact']]);
-    expect(state().artifactByChat.c1).toBe('a1');
-    state().toggleArtifact('c1', 'a1');
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
-    expect(state().openTabs).not.toContain('artifact');
-  });
-
-  it('switches artifacts in place instead of closing', () => {
-    state().toggleArtifact('c1', 'a1');
-    state().toggleArtifact('c1', 'a2');
-    expect(state().visibleLayout).toEqual([['agent:primary', 'artifact']]);
-    expect(state().artifactByChat.c1).toBe('a2');
+  it('switches artifacts in place, and leads back from the one showing', () => {
+    state().toggleArtifact('c1', 'x');
+    state().toggleArtifact('c1', 'y');
+    expect([state().view, state().artifactByChat.c1]).toEqual(['artifact', 'y']);
+    state().toggleArtifact('c1', 'y');
+    expect(state().view).toBe('agent');
   });
 
   it('keeps the last pick when toggled without one', () => {
-    state().toggleArtifact('c1', 'a1');
+    state().toggleArtifact('c1', 'x');
     state().toggleArtifact('c1', null);
-    expect(state().visibleLayout).toEqual([['agent:primary']]);
+    expect(state().view).toBe('agent');
     state().toggleArtifact('c1', null);
-    expect(state().visibleLayout).toEqual([['agent:primary', 'artifact']]);
-    expect(state().artifactByChat.c1).toBe('a1');
-  });
-
-  it('sits next to a split chat it belongs to', () => {
-    state().openChatInSplit('c2');
-    state().toggleArtifact('c2', 'a1');
-    expect(state().visibleLayout).toEqual([['agent:primary', 'agent:split-1', 'artifact:split-1']]);
+    expect([state().view, state().artifactByChat.c1]).toEqual(['artifact', 'x']);
   });
 });
 
-describe('session panel beside an artifact', () => {
-  it('steps aside while an artifact is on screen and returns after', () => {
-    expect(isSessionPanelShown(state())).toBe(true);
-    state().toggleArtifact('c1', 'a1');
-    expect(isSessionPanelShown(state())).toBe(false);
-    state().toggleArtifact('c1', 'a1');
-    expect(isSessionPanelShown(state())).toBe(true);
-  });
-
-  it('can be brought back without changing the saved preference', () => {
-    state().toggleArtifact('c1', 'a1');
-    state().toggleSessionPanel();
-    expect(isSessionPanelShown(state())).toBe(true);
-    state().toggleSessionPanel();
-    expect(isSessionPanelShown(state())).toBe(false);
-    expect(state().sessionPanelOpen).toBe(true);
-  });
-
-  it('hides again when the next artifact opens', () => {
-    state().toggleArtifact('c1', 'a1');
-    state().toggleSessionPanel();
-    state().toggleArtifact('c1', 'a1');
-    state().toggleArtifact('c1', 'a1');
-    expect(isSessionPanelShown(state())).toBe(false);
-  });
-
-  it('toggles normally without an artifact', () => {
-    state().toggleSessionPanel();
-    expect(state().sessionPanelOpen).toBe(false);
+describe('cleanup', () => {
+  it('forgets a deleted chat, and with all of them everything', () => {
+    state().enterChat('c1');
+    state().toggleArtifact('c1', 'x');
+    state().enterChat('c2');
+    state().toggleArtifact('c2', 'y');
+    state().cleanupChat('c1');
+    expect(state().viewByChat).toEqual({ c2: 'artifact' });
+    expect(state().artifactByChat).toEqual({ c2: 'y' });
+    state().cleanupAllChats();
+    expect(state().viewByChat).toEqual({});
+    expect(state().view).toBe('agent');
   });
 });
 
-describe('setPaneSizes', () => {
-  it('stores sizes by layout key and drops the oldest past the cap', () => {
-    for (let i = 0; i < 45; i++) state().setPaneSizes(`cols:k${i}`, [0.4, 0.6]);
-    const keys = Object.keys(state().paneSizes);
-    expect(keys).toHaveLength(40);
-    expect(keys[0]).toBe('cols:k5');
-    state().setPaneSizes('cols:k5', [0.5, 0.5]);
-    expect(Object.keys(state().paneSizes).slice(-1)).toEqual(['cols:k5']);
+describe('state saved by an older version', () => {
+  it('drops the pane layout and filters and keeps the rest', async () => {
+    localStorage.setItem(
+      'ui-storage',
+      JSON.stringify({
+        state: {
+          theme: 'light',
+          sidebarWidth: 280,
+          sidebarFilters: { statuses: [], workspaceId: 'ws', groupBy: 'date' },
+          splitChatIds: ['c2'],
+          openTabs: ['agent:primary', 'editor'],
+          visibleLayout: [['agent:primary', 'agent:split-1']],
+          currentWorkspaceChatId: 'c1',
+          paneSizes: { a: [1] },
+          artifactByChat: { c1: 'x' },
+        },
+        version: 1,
+      }),
+    );
+    await useUIStore.persist.rehydrate();
+    expect(state()).toMatchObject({
+      theme: 'light',
+      sidebarWidth: 280,
+      artifactByChat: { c1: 'x' },
+      view: 'agent',
+    });
+    expect(state()).not.toHaveProperty('splitChatIds');
+    expect(state()).not.toHaveProperty('sidebarFilters');
+  });
+
+  it('leaves junk alone', () => {
+    expect(migrateUIState(null)).toBeNull();
+    expect(migrateUIState({ secondaryChatId: 'c2', theme: 'dark' })).toEqual({ theme: 'dark' });
   });
 });

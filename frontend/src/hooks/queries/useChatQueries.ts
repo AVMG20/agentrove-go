@@ -81,22 +81,6 @@ export const useInfiniteChatsQuery = (options?: {
   });
 };
 
-// Archived chats, most recently archived first (Settings → Archived). Under
-// [chats, 'infinite'] so list invalidations (a new turn restores) reach it.
-export const useArchivedChatsQuery = () => {
-  return useInfiniteQuery({
-    queryKey: [queryKeys.chats, 'infinite', 'archived'] as const,
-    queryFn: ({ pageParam }) =>
-      chatService.listChats({ page: pageParam, per_page: CHATS_PER_PAGE, archived: true }),
-    getNextPageParam: (lastPage) => {
-      const nextPage = lastPage.page + 1;
-      return nextPage <= lastPage.pages ? nextPage : undefined;
-    },
-    initialPageParam: 1,
-    refetchOnMount: 'always',
-  });
-};
-
 // Backs the composer's `@` chat mentions: one fetch per staleTime window, filtered
 // client-side like files.
 export const useRecentChatsQuery = (enabled: boolean) => {
@@ -318,12 +302,9 @@ function findCachedChat(queryClient: QueryClient, chatId: string): Chat | undefi
     ?.items.find((chat) => chat.id === chatId);
 }
 
-const isArchivedList = (key: QueryKey) => key[2] === 'archived';
-
 // Whether a thread list would hold the chat: key[3] is its workspace (or all),
 // key[4] its pinned filter (null for either).
 function threadListHolds(key: QueryKey, chat: Chat): boolean {
-  if (isArchivedList(key) || chat.archived_at) return false;
   const workspace = key[3];
   const pinned = key[4];
   return (
@@ -334,10 +315,8 @@ function threadListHolds(key: QueryKey, chat: Chat): boolean {
 
 const time = (value: string | null | undefined) => (value ? Date.parse(value) : 0);
 
-// The server's list order: pinned first (newest pin first), then by activity;
-// archived chats by when they were archived.
-function listsBefore(key: QueryKey, a: Chat, b: Chat): boolean {
-  if (isArchivedList(key)) return time(a.archived_at) > time(b.archived_at);
+// The server's list order: pinned first (newest pin first), then by activity.
+function listsBefore(a: Chat, b: Chat): boolean {
   if (!!a.pinned_at !== !!b.pinned_at) return !!a.pinned_at;
   if (a.pinned_at && b.pinned_at && a.pinned_at !== b.pinned_at) {
     return time(a.pinned_at) > time(b.pinned_at);
@@ -391,26 +370,23 @@ function insertIntoPages(
   };
 }
 
-// Moves the chat to where its current fields put it in every cached chat list
-// (thread lists and the archived one), and patches the detail and mention list.
+// Moves the chat to where its current fields put it in every cached chat list,
+// and patches the detail and mention list.
 function placeChatInCache(queryClient: QueryClient, chat: Chat) {
   queryClient.setQueryData<Chat>(queryKeys.chat(chat.id), (prev) => (prev ? chat : prev));
   for (const query of queryClient.getQueryCache().findAll({
     queryKey: [queryKeys.chats, 'infinite'],
   })) {
     const key = query.queryKey;
-    const holds = isArchivedList(key) ? !!chat.archived_at : threadListHolds(key, chat);
+    const holds = threadListHolds(key, chat);
     queryClient.setQueryData<InfiniteData<PaginatedChats>>(key, (data) => {
       const without = removeFromPages(data, chat.id);
-      return holds ? insertIntoPages(without, chat, (a, b) => listsBefore(key, a, b)) : without;
+      return holds ? insertIntoPages(without, chat, listsBefore) : without;
     });
   }
   queryClient.setQueryData<PaginatedChats>(queryKeys.chatsRecent, (old) => {
     if (!old) return old;
-    // Archived chats leave the mentions; a restored one returns on refetch.
-    const items = chat.archived_at
-      ? old.items.filter((item) => item.id !== chat.id)
-      : old.items.map((item) => (item.id === chat.id ? chat : item));
+    const items = old.items.map((item) => (item.id === chat.id ? chat : item));
     return { ...old, items };
   });
 }
@@ -427,17 +403,22 @@ function removeChatFromLists(queryClient: QueryClient, chatId: string) {
 }
 
 // Snapshots the chat's caches, then moves the chat as `change` would leave it.
-// The server stamps updated_at on every edit, so the chat moves up like it will.
+// The server stamps updated_at on every edit but settling, so the chat moves up
+// like it will.
 async function applyChatChange(
   queryClient: QueryClient,
   chatId: string,
   change: (chat: Chat, now: string) => Chat,
+  keepPlace = false,
 ): Promise<CacheSnapshot> {
   const snapshot = await snapshotQueries(queryClient, chatCacheFilters(chatId));
   const chat = findCachedChat(queryClient, chatId);
   if (chat) {
     const now = new Date().toISOString();
-    placeChatInCache(queryClient, { ...change(chat, now), updated_at: now });
+    placeChatInCache(queryClient, {
+      ...change(chat, now),
+      updated_at: keepPlace ? chat.updated_at : now,
+    });
   }
   return snapshot;
 }
@@ -494,26 +475,26 @@ export const usePinChatMutation = createMutation<Chat, Error, { chatId: string; 
   },
 );
 
-// Optimistic both ways: archiving leaves the thread lists for the archived one
-// at once, restoring (and Undo) goes back. Requests run in call order, so an
-// Undo right after archiving lands after it.
-export const useArchiveChatMutation = createMutation<
+// Optimistic: the thread leaves the sidebar's inbox (or comes back) at once.
+export const useSettleChatMutation = createMutation<
   Chat,
   Error,
-  { chatId: string; archived: boolean }
+  { chatId: string; settled: boolean }
 >(
-  ({ chatId, archived }) => chatService.setChatArchived(chatId, archived),
+  ({ chatId, settled }) => chatService.setChatSettled(chatId, settled),
   (queryClient, updatedChat, _variables, { isLast }) => {
-    if (isLast) queryClient.setQueryData(queryKeys.chat(updatedChat.id), updatedChat);
+    if (isLast) placeChatInCache(queryClient, updatedChat);
   },
   {
     mutationKey: chatMutationKey,
-    scope: 'chat-archive',
-    apply: (queryClient, { chatId, archived }) =>
-      applyChatChange(queryClient, chatId, (chat, now) => ({
-        ...chat,
-        archived_at: archived ? now : null,
-      })),
+    scope: 'chat-settle',
+    apply: (queryClient, { chatId, settled }) =>
+      applyChatChange(
+        queryClient,
+        chatId,
+        (chat, now) => ({ ...chat, unread: false, settled_at: settled ? now : null }),
+        settled,
+      ),
     settle: settleChatLists,
   },
 );

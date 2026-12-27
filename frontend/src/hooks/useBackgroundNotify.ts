@@ -1,15 +1,11 @@
 import { useCallback } from 'react';
 import { matchPath, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { isMobileViewport } from '@/hooks/useIsMobile';
-import { useUIStore } from '@/store/uiStore';
 import { fetchNotificationsEnabled } from '@/hooks/queries/useSettingsQueries';
-import { paintedChatIds, paintedLayout } from '@/utils/tileHelpers';
 import { logger } from '@/utils/logger';
 import { bumpAppBadge, type NotifyOptions } from '@/utils/notifications';
 
-// Suppress only when the event's chat is painted on screen in a focused window.
-// Panes stay mounted while hidden, so mount state can't stand in for visibility.
+// Stays quiet only about the chat that is open in a focused window.
 export function useBackgroundNotify(): (
   targetChatId: string | undefined,
   notify: (options: NotifyOptions) => Promise<boolean>,
@@ -20,21 +16,9 @@ export function useBackgroundNotify(): (
   return useCallback(
     (targetChatId: string | undefined, notify: (options: NotifyOptions) => Promise<boolean>) => {
       // Read live: stored stream callbacks can invoke this closure long after
-      // the pane that created it unmounted, freezing anything captured at render.
-      const pathname = window.location.pathname;
-      const routeChatId = matchPath('/chat/:chatId', pathname)?.params.chatId;
-      // Only the workspace routes mount tiles — elsewhere (settings, auth) the
-      // persisted layout paints nothing, so it can't suppress anything.
-      const paintsTiles = Boolean(routeChatId || matchPath('/', pathname));
-      if (paintsTiles && targetChatId && document.hasFocus()) {
-        const { visibleLayout, focusedTile, splitChatIds } = useUIStore.getState();
-        const painted = paintedChatIds(
-          paintedLayout(visibleLayout, focusedTile, isMobileViewport()).flat(),
-          splitChatIds,
-          routeChatId,
-        );
-        if (painted.has(targetChatId)) return;
-      }
+      // the page that created it unmounted, freezing anything captured at render.
+      const routeChatId = matchPath('/chat/:chatId', window.location.pathname)?.params.chatId;
+      if (routeChatId && routeChatId === targetChatId && document.hasFocus()) return;
 
       void (async () => {
         if (!(await fetchNotificationsEnabled(queryClient))) return;

@@ -11,16 +11,16 @@ const SHARED_VARS: Record<string, string> = {
 };
 
 const DARK_VARS: Record<string, string> = {
-  '--color-text-primary': '#eeeff2',
-  '--color-text-secondary': '#c9ccd3',
-  '--color-text-tertiary': '#a0a4af',
+  '--color-text-primary': '#f0f0f2',
+  '--color-text-secondary': '#c8c8ce',
+  '--color-text-tertiary': '#9c9ca5',
   '--color-text-info': '#71aeff',
   '--color-text-success': '#57ca83',
   '--color-text-warning': '#f5b942',
   '--color-text-danger': '#f77676',
-  '--color-background-primary': '#1b1c20',
-  '--color-background-secondary': '#24262b',
-  '--color-background-tertiary': '#2c2e34',
+  '--color-background-primary': '#0a0a0b',
+  '--color-background-secondary': '#141416',
+  '--color-background-tertiary': '#1c1c1f',
   '--color-background-info': '#1e3a8a',
   '--color-background-success': '#14532d',
   '--color-background-warning': '#78350f',

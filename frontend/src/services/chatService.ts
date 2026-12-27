@@ -12,6 +12,7 @@ import type {
   ContextUsage,
   Message,
   Subagent,
+  SubagentSteps,
   UpdateChatRequest,
 } from '@/types/chat.types';
 import type { ActiveStreamSnapshot } from '@/types/stream.types';
@@ -131,6 +132,19 @@ async function getSubagent(chatId: string, subagentId: string): Promise<Subagent
   });
 }
 
+async function getSubagentSteps(
+  chatId: string,
+  subagentId: string,
+  since: number,
+): Promise<SubagentSteps> {
+  return serviceCall(async () => {
+    const steps = await apiClient.get<SubagentSteps>(
+      `/chat/chats/${chatId}/subagents/${encodeURIComponent(subagentId)}/steps?since=${since}`,
+    );
+    return ensureResponse(steps, 'Failed to load the subagent');
+  });
+}
+
 async function stopBackgroundTask(chatId: string, taskId: string): Promise<void> {
   await serviceCall(async () => {
     await apiClient.post(
@@ -181,7 +195,6 @@ async function listChats(params?: {
   per_page?: number;
   workspace_id?: string;
   pinned?: boolean;
-  archived?: boolean;
 }): Promise<PaginatedChats> {
   return serviceCall(async () => {
     const queryString = buildQueryString(params);
@@ -289,12 +302,12 @@ async function unpinChat(chatId: string): Promise<Chat> {
   });
 }
 
-async function setChatArchived(chatId: string, archived: boolean): Promise<Chat> {
+async function setChatSettled(chatId: string, settled: boolean): Promise<Chat> {
   validateId(chatId, 'Chat ID');
 
   return serviceCall(async () => {
-    const response = await apiClient.patch<Chat>(`/chat/chats/${chatId}`, { archived });
-    return ensureResponse(response, archived ? 'Failed to archive chat' : 'Failed to restore chat');
+    const response = await apiClient.patch<Chat>(`/chat/chats/${chatId}`, { settled });
+    return ensureResponse(response, 'Failed to settle chat');
   });
 }
 
@@ -367,6 +380,7 @@ export const chatService = {
   stopBackgroundTask,
   getSubagents,
   getSubagent,
+  getSubagentSteps,
   stopStream,
   getMessages,
   getMessageRender,
@@ -385,6 +399,6 @@ export const chatService = {
   markChatViewed,
   pinChat,
   unpinChat,
-  setChatArchived,
+  setChatSettled,
   createChatEventsSource,
 };

@@ -8,6 +8,7 @@ import { Toaster } from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
 import { useResolvedTheme } from '@/hooks/useResolvedTheme';
 import { useCurrentUserQuery } from '@/hooks/queries/useAuthQueries';
+import { Lightbox } from '@/components/ui/Lightbox/Lightbox';
 import { LoadingScreen } from '@/components/ui/LoadingScreen/LoadingScreen';
 import { useGlobalStream } from '@/hooks/useGlobalStream';
 import { useLocalStreamRestoration } from '@/hooks/useLocalStreamRestoration';
@@ -117,7 +118,7 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', resolvedTheme === 'dark' ? '#1b1c20' : '#ffffff');
+      ?.setAttribute('content', resolvedTheme === 'dark' ? '#0a0a0b' : '#ffffff');
   }, [resolvedTheme]);
 
   useAppBadge();
@@ -131,6 +132,7 @@ export default function App() {
       <Toaster {...toasterConfig} />
       <ErrorBoundary>
         <AppContent />
+        <Lightbox />
       </ErrorBoundary>
     </BrowserRouter>
   );

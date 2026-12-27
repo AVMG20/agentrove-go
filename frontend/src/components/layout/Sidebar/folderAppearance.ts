@@ -49,6 +49,8 @@ export function folderIcon(key: string | null | undefined): LucideIcon {
   return FOLDER_ICONS.find((preset) => preset.key === key)?.icon ?? Folder;
 }
 
+export const isDefaultFolderIcon = (key: string | null | undefined) => folderIcon(key) === Folder;
+
 // The preset color in effect: null for the default and unknown keys.
 export function folderColorKey(key: string | null | undefined): string | null {
   return FOLDER_COLORS.find((preset) => preset.key === key)?.key ?? null;
