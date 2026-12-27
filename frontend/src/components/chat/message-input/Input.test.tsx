@@ -57,6 +57,10 @@ vi.mock('react-hot-toast', () => ({
 // Heavy composer sub-trees that don't participate in submit/queue logic.
 vi.mock('./InputControls', () => ({ InputControls: () => null }));
 vi.mock('./ComposerUsage', () => ({ ComposerUsage: () => null }));
+const settings = vi.hoisted(() => ({ send_right_away: true }));
+vi.mock('@/hooks/queries/useSettingsQueries', () => ({
+  useSettingsQuery: () => ({ data: settings }),
+}));
 vi.mock('./ComposerAccount', () => ({ ComposerAccount: () => null }));
 vi.mock('./ComposerBranch', () => ({ ComposerBranch: () => null }));
 vi.mock('@/components/ui/FileUploadDialog/FileUploadDialog', () => ({
@@ -129,6 +133,7 @@ function pressEnter() {
 describe('Input send/queue path', () => {
   beforeEach(() => {
     uiState.composerSelectionsByChat = {};
+    settings.send_right_away = true;
     vi.clearAllMocks();
   });
   afterEach(cleanup);
@@ -169,11 +174,17 @@ describe('Input send/queue path', () => {
   it('offers a separate Stop button while streaming, even with a draft', () => {
     const onStopStream = vi.fn();
     const { setMessage } = renderInput({ isStreaming: true, onStopStream });
-    expect(screen.getByRole('button', { name: 'Queue message' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
     expect(onStopStream).toHaveBeenCalledTimes(1);
     expect(mocks.queueMessage).not.toHaveBeenCalled();
     expect(setMessage).not.toHaveBeenCalled();
+  });
+
+  it('says it queues while streaming when messages are not sent right away', () => {
+    settings.send_right_away = false;
+    renderInput({ isStreaming: true });
+    expect(screen.getByRole('button', { name: 'Queue message' })).toBeTruthy();
   });
 
   it('Esc stops the turn; Enter on an empty composer does not', () => {

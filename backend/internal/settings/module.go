@@ -306,6 +306,13 @@ func (m *Module) patch(w http.ResponseWriter, r *http.Request) error {
 		}
 		set("commit_attribution", v)
 	}
+	if raw, ok := body["send_right_away"]; ok {
+		var v bool
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return httpx.Unprocessable("send_right_away must be a boolean")
+		}
+		set("send_right_away", v)
+	}
 	if raw, ok := body["sidebar_folder_order"]; ok {
 		v, err := m.decodeFolderOrder(r.Context(), u.ID, raw)
 		if err != nil {

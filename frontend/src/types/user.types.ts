@@ -83,6 +83,8 @@ export interface UserSettings {
   git_author_email: string | null;
   // Off: Claude leaves its Co-Authored-By trailer and PR footer out.
   commit_attribution: boolean;
+  // On: a message sent while an agent works interrupts it instead of waiting.
+  send_right_away: boolean;
   // Read-only: whether the server runs box browsers at all.
   browser_available: boolean;
   created_at: string;

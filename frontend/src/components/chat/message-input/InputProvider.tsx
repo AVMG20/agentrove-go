@@ -2,6 +2,7 @@ import { useRef, useState, useMemo, type ReactNode } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useUIStore, type ComposerSelection } from '@/store/uiStore';
 import { useModelMap } from '@/hooks/queries/useModelQueries';
+import { useSettingsQuery } from '@/hooks/queries/useSettingsQueries';
 import { useRecentChatsQuery } from '@/hooks/queries/useChatQueries';
 import { useChatContext } from '@/hooks/useChatContext';
 import { useInputAttachments } from '@/hooks/useInputAttachments';
@@ -176,7 +177,14 @@ export function InputProvider({
     handleSlashCommandKeyDown,
   });
 
-  const dynamicPlaceholder = isStreaming ? 'Type to queue message...' : placeholder;
+  // Off in the settings: a message sent while the agent works waits its turn.
+  const sendsRightAway = useSettingsQuery().data?.send_right_away !== false;
+  const isQueueing = isStreaming && !sendsRightAway;
+  const dynamicPlaceholder = isQueueing
+    ? 'Type to queue message...'
+    : isStreaming
+      ? 'Type to steer...'
+      : placeholder;
   const canStop = !!onStopStream && (isStreaming || isLoading);
 
   const stateValue: InputState = useMemo(
@@ -186,6 +194,7 @@ export function InputProvider({
       isLoading,
       isDisabled: disabled,
       isStreaming,
+      isQueueing,
       canStop,
       isEnhancing,
       hasMessage,
@@ -224,6 +233,7 @@ export function InputProvider({
       isLoading,
       disabled,
       isStreaming,
+      isQueueing,
       canStop,
       isEnhancing,
       hasMessage,

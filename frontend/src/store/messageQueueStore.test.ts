@@ -61,6 +61,13 @@ describe('queueMessage', () => {
     expect(queueOf('c1')[0]).toMatchObject({ id: 'server-1', awaitingPickup: true });
   });
 
+  it('marks a message sent right away as forced, whether steered or taking over', async () => {
+    svc.queueMessage.mockResolvedValue({ id: 'server-1', steered: false, forced: true });
+    await useMessageQueueStore.getState().queueMessage('c1', 'hello', 'gpt-5');
+
+    expect(queueOf('c1')[0]).toMatchObject({ awaitingPickup: true, forced: true });
+  });
+
   it('drops a message the turn started on before its add returned', async () => {
     let resolve!: (r: { id: string; steered: boolean }) => void;
     svc.queueMessage.mockReturnValue(new Promise((r) => (resolve = r)));

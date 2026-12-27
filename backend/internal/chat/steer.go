@@ -18,9 +18,11 @@ import (
 // foreground subagents carry on. The CLI echoes the message when it starts on
 // it, and that is when it shows up in the turn, as a user_steering event.
 //
-// "Send now" forces a steer: the turn moves its foreground Bash commands and
-// subagents to the background, so they keep running, and then has the CLI
-// stop whatever it is still doing and take the message at once (see makeWay).
+// "Send now" forces a steer, and so does every message of a user who has
+// messages sent right away (the default): the turn moves its foreground Bash
+// commands and subagents to the background, so they keep running, and then has
+// the CLI stop whatever it is still doing and take the message at once (see
+// makeWay).
 
 // steering is a turn's inbox for steered messages. It only accepts them
 // while the turn's Claude loop is running and can still send them.
@@ -333,6 +335,21 @@ func (m *Module) sendNowRunning(ctx context.Context, t *turn, chatID, queuedID s
 	t.cancelled.Store(true)
 	t.cancel()
 	return true, nil
+}
+
+// sendRightAway does for a message just enqueued what pressing "Send now" on
+// it would; it reports whether a running turn is making way for it. The
+// message is safely held or queued by now, so a failure only means it waits.
+func (m *Module) sendRightAway(ctx context.Context, chatID, queuedID string) bool {
+	t := m.activeTurn(chatID)
+	if t == nil {
+		return false // idle or starting: it runs, or joins the turn, by itself
+	}
+	ok, err := m.sendNowRunning(ctx, t, chatID, queuedID)
+	if err != nil {
+		slog.Warn("send message right away", "chat", chatID, "err", err)
+	}
+	return ok && err == nil
 }
 
 // steerQueued hands the turn the messages that arrived while it was still

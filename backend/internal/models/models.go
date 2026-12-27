@@ -75,6 +75,8 @@ type UserSettings struct {
 	// Off: Claude leaves its Co-Authored-By trailer out of commits and its
 	// footer out of PR descriptions.
 	CommitAttribution bool `json:"commit_attribution"`
+	// On: a message sent while an agent works interrupts it, as Send now does.
+	SendRightAway bool `json:"send_right_away"`
 	// Server-wide SANDBOX_BROWSER_ENABLED, so the UI can hide the browser.
 	BrowserAvailable bool    `json:"browser_available"`
 	CreatedAt        db.Time `json:"created_at"`

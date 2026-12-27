@@ -10,6 +10,8 @@ export interface InputState {
   isLoading: boolean;
   isDisabled: boolean;
   isStreaming: boolean;
+  // Sending now queues the message rather than steering the running turn.
+  isQueueing: boolean;
   // There's a turn to stop and a handler for it.
   canStop: boolean;
   isEnhancing: boolean;

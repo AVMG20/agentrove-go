@@ -181,6 +181,79 @@ func TestSendNowSteersRunningTurn(t *testing.T) {
 	}
 }
 
+// Sending right away forces a message into the running turn as it is sent,
+// and interrupts a turn it can't join.
+func TestSendRightAway(t *testing.T) {
+	m, _ := newTestModule(t)
+	ctx := context.Background()
+	send := func(q *QueuedMessage) bool {
+		t.Helper()
+		q.sendNow = true
+		if _, err := m.enqueue(ctx, testChat, testUser, q); err != nil {
+			t.Fatal(err)
+		}
+		return m.sendRightAway(ctx, testChat, q.ID)
+	}
+	tr := newTestTurn(m)
+	m.turns[testChat] = tr
+	tr.steer.start()
+
+	if !send(queued("steer me")) {
+		t.Fatal("not forced")
+	}
+	if got, force := tr.steer.take(); len(got) != 1 || !force {
+		t.Fatalf("turn got %v (force %v), want the message forced", got, force)
+	}
+	if tr.cancelled.Load() {
+		t.Fatal("steering interrupted the turn")
+	}
+
+	plan := queued("plan it")
+	plan.PermissionMode = "plan"
+	if !send(plan) {
+		t.Fatal("not sent")
+	}
+	if !tr.cancelled.Load() || !m.st.hasQueued(ctx, testChat, true) {
+		t.Fatal("the turn doesn't make way for a message it can't take")
+	}
+}
+
+// Sent while the turn still starts, it is forced in once the turn can take it.
+func TestSendRightAwayWhileTurnStarts(t *testing.T) {
+	m, _ := newTestModule(t)
+	ctx := context.Background()
+	tr := newTestTurn(m)
+	m.turns[testChat] = tr
+	q := queued("early")
+	q.sendNow = true
+	if _, err := m.enqueue(ctx, testChat, testUser, q); err != nil {
+		t.Fatal(err)
+	}
+	if !m.sendRightAway(ctx, testChat, q.ID) || tr.cancelled.Load() {
+		t.Fatal("starting turn cancelled, or message not taken")
+	}
+	tr.steer.start()
+	m.steerQueued(tr)
+	if got, force := tr.steer.take(); len(got) != 1 || !force {
+		t.Fatalf("turn got %v (force %v), want the message forced", got, force)
+	}
+}
+
+// Sent before there is even a turn, the message keeps its flag, so the turn
+// that is about to start takes it however late it is created.
+func TestEnqueueKeepsSendNow(t *testing.T) {
+	m, _ := newTestModule(t)
+	ctx := context.Background()
+	q := queued("before the turn")
+	q.sendNow = true
+	if _, err := m.enqueue(ctx, testChat, testUser, q); err != nil {
+		t.Fatal(err)
+	}
+	if !m.st.hasQueued(ctx, testChat, true) {
+		t.Fatal("queued without its send-now flag")
+	}
+}
+
 // A turn that can't steer (another provider, or past its loop) is interrupted
 // and the message stays queued as send-now to take over the stream.
 func TestSendNowInterruptsTurnThatCannotSteer(t *testing.T) {

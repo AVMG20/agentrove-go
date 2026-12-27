@@ -34,6 +34,7 @@ interface GeneralSettingsTabProps {
   onTitleModelChange: (modelId: string) => void;
   onAutoCompactWindowChange: (tokens: number) => void;
   onBrowserToolsEnabledChange: (enabled: boolean) => void;
+  onSendRightAwayChange: (enabled: boolean) => void;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -197,6 +198,7 @@ export function GeneralSettingsTab({
   onTitleModelChange,
   onAutoCompactWindowChange,
   onBrowserToolsEnabledChange,
+  onSendRightAwayChange,
 }: GeneralSettingsTabProps) {
   const isSuperuser = useCurrentUserQuery().data?.is_superuser ?? false;
 
@@ -265,6 +267,21 @@ export function GeneralSettingsTab({
             checked={settings.notifications_enabled}
             onCheckedChange={onNotificationsEnabledChange}
             aria-label="Notifications"
+          />
+        </div>
+        <div className={styles['pref-row']}>
+          <div className={styles['pref-text']}>
+            <h4 className={styles['setting-title']}>Send messages right away</h4>
+            <p className={styles['field-desc']}>
+              A message sent while an agent works interrupts it. Claude keeps running commands and
+              subagents going in the background; other agents stop and start on your message. Off:
+              Claude reads it after its current step, other agents after their turn.
+            </p>
+          </div>
+          <Switch
+            checked={settings.send_right_away}
+            onCheckedChange={onSendRightAwayChange}
+            aria-label="Send messages right away"
           />
         </div>
         <div className={styles['pref-row']}>

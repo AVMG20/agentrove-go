@@ -38,11 +38,17 @@ func (m *Module) queueMessage(w http.ResponseWriter, r *http.Request) error {
 		ThinkingMode: httpx.FormOptional(r, "thinking_mode"), Worktree: httpx.FormBool(r, "worktree", false), BaseBranch: httpx.FormOptional(r, "base_branch"),
 		SelectedPersonaName: firstNonEmpty(r.FormValue("selected_persona_name"), DefaultPersona), QueuedAt: db.Now(), Attachments: atts,
 	}
+	settings, err := m.a.Store.GetUserSettings(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	q.sendNow = settings.SendRightAway
 	steered, err := m.enqueue(r.Context(), c.ID, u.ID, q)
 	if err != nil {
 		return err
 	}
-	return httpx.Created(w, map[string]any{"id": q.ID, "queued_at": q.QueuedAt, "steered": steered})
+	forced := settings.SendRightAway && m.sendRightAway(r.Context(), c.ID, q.ID)
+	return httpx.Created(w, map[string]any{"id": q.ID, "queued_at": q.QueuedAt, "steered": steered, "forced": forced})
 }
 
 func (m *Module) getQueue(w http.ResponseWriter, r *http.Request) error {

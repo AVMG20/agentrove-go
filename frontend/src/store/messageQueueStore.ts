@@ -84,7 +84,8 @@ const createQueueStore = <AddArgs extends unknown[]>(api: QueueApi<AddArgs>) => 
           id: result.id,
           synced: true,
           failed: false,
-          awaitingPickup: result.steered === true,
+          awaitingPickup: result.steered === true || result.forced === true,
+          forced: result.forced === true,
         }));
         return result.id;
       } catch (error) {

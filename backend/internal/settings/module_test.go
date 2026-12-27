@@ -60,6 +60,15 @@ func TestBrowserSettings(t *testing.T) {
 	if code, _ := call("PATCH", `{"browser_tools_enabled": "no"}`); code != 422 {
 		t.Fatalf("non-boolean accepted: %d", code)
 	}
+	if _, out := call("GET", ""); out["send_right_away"] != true {
+		t.Fatalf("send_right_away defaults to %v", out["send_right_away"])
+	}
+	if _, out := call("PATCH", `{"send_right_away": false}`); out["send_right_away"] != false {
+		t.Fatalf("send_right_away after patch = %v", out["send_right_away"])
+	}
+	if code, _ := call("PATCH", `{"send_right_away": "no"}`); code != 422 {
+		t.Fatalf("non-boolean send_right_away accepted: %d", code)
+	}
 	cfg.BrowserEnabled = false
 	if _, out := call("GET", ""); out["browser_available"] != false {
 		t.Fatalf("browser_available = %v with the browser off", out["browser_available"])

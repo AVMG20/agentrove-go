@@ -103,6 +103,7 @@ export function SettingsPage() {
         'title_model_id',
         'auto_compact_window',
         'browser_tools_enabled',
+        'send_right_away',
       ];
 
       for (const field of fields) {
@@ -210,6 +211,10 @@ export function SettingsPage() {
     );
   };
 
+  const handleSendRightAwayChange = (enabled: boolean) => {
+    void persistSettings((prev) => ({ ...prev, send_right_away: enabled })).catch(() => undefined);
+  };
+
   const confirmDeleteAllChats = async () => {
     try {
       await deleteAllChats.mutateAsync();
@@ -263,6 +268,7 @@ export function SettingsPage() {
         onTitleModelChange={handleTitleModelChange}
         onAutoCompactWindowChange={handleAutoCompactWindowChange}
         onBrowserToolsEnabledChange={handleBrowserToolsEnabledChange}
+        onSendRightAwayChange={handleSendRightAwayChange}
       />
     ),
     providers: () => <ProvidersSettingsTab />,

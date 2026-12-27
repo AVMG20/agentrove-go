@@ -517,8 +517,8 @@ func (s *store) enqueue(ctx context.Context, chatID string, q *QueuedMessage) er
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO queued_messages (id, chat_id, position, content, model_id, permission_mode, thinking_mode,
 		worktree, base_branch, selected_persona_name, attachments, send_now, queued_at)
-		VALUES (?, ?, COALESCE((SELECT MAX(position) FROM queued_messages WHERE chat_id = ?), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-		q.ID, chatID, chatID, q.Content, q.ModelID, q.PermissionMode, q.ThinkingMode, q.Worktree, q.BaseBranch, q.SelectedPersonaName, atts, q.QueuedAt)
+		VALUES (?, ?, COALESCE((SELECT MAX(position) FROM queued_messages WHERE chat_id = ?), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		q.ID, chatID, chatID, q.Content, q.ModelID, q.PermissionMode, q.ThinkingMode, q.Worktree, q.BaseBranch, q.SelectedPersonaName, atts, q.sendNow, q.QueuedAt)
 	return err
 }
 

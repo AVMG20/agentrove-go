@@ -166,7 +166,7 @@ function InputLayout() {
             onClick={actions.handleSendClick}
             type="button"
             showLoadingSpinner={state.showLoadingSpinner}
-            queues={state.isStreaming}
+            queues={state.isQueueing}
           />
         </>
       }
