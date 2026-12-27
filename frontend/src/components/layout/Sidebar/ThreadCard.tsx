@@ -61,6 +61,8 @@ export const ThreadCard = memo(function ThreadCard({ chat, rowProps, startedAt }
   const isDone = !isBlocked && startedAt === undefined && completedChatIdSet.has(chat.id);
   const isUnread = !isActive && !isDone && startedAt === undefined && chat.unread;
   const project = rowProps.workspaceBadgeById.get(chat.workspace_id);
+  // Not while an agent is at it or waits for an answer; a pin keeps it here.
+  const canSettle = startedAt === undefined && !isBlocked && !chat.pinned_at;
   const contextMenu = useRowContextMenu((point) => rowProps.onChatMenuAt(point, chat));
 
   const ref = useRef<HTMLDivElement>(null);
@@ -82,7 +84,7 @@ export const ThreadCard = memo(function ThreadCard({ chat, rowProps, startedAt }
       className={clsx(
         styles.card,
         isActive && stateClasses.ACTIVE,
-        dropdownChatId === chat.id && styles['card--revealed'],
+        dropdownChatId === chat.id && styles['card--menu-open'],
       )}
     >
       <div className={styles.top}>
@@ -101,6 +103,7 @@ export const ThreadCard = memo(function ThreadCard({ chat, rowProps, startedAt }
             isBlocked && styles['state--blocked'],
             isDone && styles['state--done'],
             startedAt !== undefined && styles['state--working'],
+            canSettle && styles['state--swapped'],
           )}
         >
           {isBlocked ? (
@@ -116,6 +119,20 @@ export const ThreadCard = memo(function ThreadCard({ chat, rowProps, startedAt }
             age
           )}
         </span>
+        {/* Takes the state's place on hover; on touch it sits by the options. */}
+        {canSettle && (
+          <Button
+            variant="unstyled"
+            data-row-action
+            onClick={() => rowProps.onSettle(chat, true)}
+            className={styles.settle}
+            aria-label="Settle thread"
+            title="Settle: done with this for now"
+          >
+            <Check />
+            <span className={styles['settle-label']}>Settle</span>
+          </Button>
+        )}
       </div>
       <Button
         variant="unstyled"
@@ -137,31 +154,17 @@ export const ThreadCard = memo(function ThreadCard({ chat, rowProps, startedAt }
         )}
       </div>
 
-      {/* Over the card's lower corner, clear of its state. */}
-      <div className={styles.actions}>
-        {startedAt === undefined && !isBlocked && !chat.pinned_at && (
-          <Button
-            variant="unstyled"
-            data-row-action
-            onClick={() => rowProps.onSettle(chat, true)}
-            className={clsx(styles.action, styles['action--settle'])}
-            aria-label="Settle thread"
-            title="Settle: done with this for now"
-          >
-            <Check />
-          </Button>
-        )}
-        <Button
-          variant="unstyled"
-          data-row-action
-          onClick={(e) => rowProps.onDropdownClick(e, chat)}
-          onMouseDown={(e) => e.stopPropagation()}
-          className={clsx(styles.action, styles['action--options'])}
-          aria-label="Thread options"
-        >
-          <MoreHorizontal />
-        </Button>
-      </div>
+      {/* Touch only: a mouse has right-click for this. */}
+      <Button
+        variant="unstyled"
+        data-row-action
+        onClick={(e) => rowProps.onDropdownClick(e, chat)}
+        onMouseDown={(e) => e.stopPropagation()}
+        className={styles.options}
+        aria-label="Thread options"
+      >
+        <MoreHorizontal />
+      </Button>
     </div>
   );
 });

@@ -80,4 +80,16 @@ describe('ThreadCard', () => {
     fireEvent.click(screen.getByText('Polynux split'));
     expect(props.onChatSelect).toHaveBeenCalledWith('a');
   });
+
+  it('keeps a pinned thread from being settled, with its options a tap or right-click away', () => {
+    const pinned = { ...chat, pinned_at: chat.updated_at } as Chat;
+    const props = rowProps();
+    render(<ThreadCard chat={pinned} rowProps={props} />, { wrapper });
+    expect(screen.queryByLabelText('Settle thread')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Thread options'));
+    expect(props.onDropdownClick).toHaveBeenCalledWith(expect.anything(), pinned);
+    fireEvent.contextMenu(screen.getByText('Polynux split'), { clientX: 10, clientY: 20 });
+    expect(props.onChatMenuAt).toHaveBeenCalledWith({ x: 10, y: 20 }, pinned);
+    expect(props.onChatSelect).not.toHaveBeenCalled();
+  });
 });
