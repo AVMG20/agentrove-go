@@ -24,8 +24,10 @@ export function ArtifactFrame({ view, className, reloadKey = 0 }: ArtifactFrameP
 
   // Re-point the iframe only when the content changes: every refetch mints a
   // fresh view token (and visibility toggles add or drop one), and a new src
-  // would reload the page and throw away whatever state it holds.
-  const frameKey = `${view.id}:${view.version}:${reloadKey}`;
+  // would reload the page and throw away whatever state it holds. Signing in or
+  // out does reload it: the page holds the owner's state or a visitor's, and
+  // mustn't save one as the other.
+  const frameKey = `${view.id}:${view.version}:${view.is_owner}:${reloadKey}`;
   const [frame, setFrame] = useState<{ key: string; src: string } | null>(null);
   let current = frame;
   if (frameKey !== frame?.key) {

@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { artifactService } from '@/services/artifactService';
 import type { ArtifactView } from '@/types/artifact.types';
+import { loadVisitorState, setVisitorState } from '@/utils/artifactVisitorState';
 
 // Collect a burst of errors (a failing render loop) into one report.
 const ERROR_FLUSH_MS = 1_000;
@@ -18,8 +19,9 @@ const isFrameMessage = (data: unknown): data is FrameMessage =>
   typeof (data as { agentrove?: unknown }).agentrove === 'string';
 
 // The sandboxed page talks to the viewer over postMessage: the injected error
-// reporter sends script errors and Kit.store loads and saves state. Only the
-// owner's viewer persists either; other viewers get in-memory state.
+// reporter sends script errors and Kit.store loads and saves state. The owner's
+// go to the server; other viewers' state stays in their own browser and their
+// errors are dropped.
 export function useArtifactBridge(
   frameRef: RefObject<HTMLIFrameElement | null>,
   view: ArtifactView | undefined,
@@ -71,7 +73,8 @@ export function useArtifactBridge(
           return;
         case 'state:load':
           if (!isOwner) {
-            reply(frame, {}, false);
+            const saved = loadVisitorState(artifactId);
+            reply(frame, saved.state, saved.persistent);
             return;
           }
           artifactService
@@ -80,7 +83,11 @@ export function useArtifactBridge(
             .catch(() => reply(frame, {}, false));
           return;
         case 'state:set':
-          if (!isOwner || typeof data.key !== 'string') return;
+          if (typeof data.key !== 'string') return;
+          if (!isOwner) {
+            setVisitorState(artifactId, data.key, data.value);
+            return;
+          }
           pendingState.set(data.key, data.value);
           clearTimeout(stateTimer);
           stateTimer = setTimeout(flushState, STATE_FLUSH_MS);

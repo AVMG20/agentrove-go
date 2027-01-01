@@ -289,9 +289,11 @@
     });
   }
 
-  /* Kit.store: JSON state that survives reloads. Saved for the artifact's
-     owner (the agent reads it with get_artifact_state); other viewers and
-     pages opened outside Bitbox keep it in memory only.
+  /* Kit.store: JSON state that survives reloads. The owner's is
+     saved on the server (the agent reads it with get_artifact_state); any other
+     viewer's in their own browser, out of the agent's reach. Pages opened
+     outside Bitbox, or in a browser that blocks storage, keep it in memory only
+     (persistent is false).
        await Kit.store.ready;  Kit.store.get(key, fallback);  Kit.store.set(key, value);
        Kit.store.remove(key);  Kit.store.all();  Kit.store.persistent */
   var framed = window.parent !== window;

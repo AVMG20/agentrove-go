@@ -37,13 +37,19 @@ export const useArtifactPagesQuery = (search: string) =>
   });
 
 // poll=false keeps a hidden viewer's data without polling for new versions.
-export const useArtifactViewQuery = (artifactId: string | undefined, poll = true) =>
+// refetchOnMount='always' checks the version even when the cached one is recent.
+export const useArtifactViewQuery = (
+  artifactId: string | undefined,
+  poll = true,
+  refetchOnMount: boolean | 'always' = true,
+) =>
   useQuery<ArtifactView>({
     queryKey: queryKeys.artifactView(artifactId),
     queryFn: () => artifactService.getArtifactView(artifactId!),
     enabled: !!artifactId,
     // A 404 (deleted, or private and not yours) won't fix itself on retry.
     retry: false,
+    refetchOnMount,
     refetchInterval: poll ? VIEW_REFRESH_MS : false,
   });
 

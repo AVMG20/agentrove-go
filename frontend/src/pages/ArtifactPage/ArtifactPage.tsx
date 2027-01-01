@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import clsx from 'clsx';
 import toast from 'react-hot-toast';
@@ -13,6 +14,7 @@ import { artifactService } from '@/services/artifactService';
 import { authService } from '@/services/authService';
 import { useAuthStore } from '@/store/authStore';
 import type { ServiceError } from '@/services/base/ServiceError';
+import type { ArtifactView } from '@/types/artifact.types';
 import { formatRelativeTime } from '@/utils/date';
 import iconDark from '/brand/icon-dark.svg';
 import iconLight from '/brand/icon-white.svg';
@@ -23,7 +25,24 @@ export function ArtifactPage() {
   const navigate = useNavigate();
   const isAuthenticated =
     useAuthStore((state) => state.isAuthenticated) && !!authService.getToken();
-  const { data: view, error, isLoading } = useArtifactViewQuery(artifactId);
+  const {
+    data: view,
+    error,
+    isFetchedAfterMount,
+    refetch,
+  } = useArtifactViewQuery(artifactId, true, 'always');
+  // The view the page on screen was loaded from. A newer version waits for the
+  // Reload button, so it never interrupts someone using the page. Set only from
+  // a fresh fetch: the iframe always loads the latest version, and a cached view
+  // would announce that same version as new.
+  const [loaded, setLoaded] = useState<ArtifactView | null>(null);
+  if (
+    view &&
+    isFetchedAfterMount &&
+    (loaded?.id !== view.id || loaded.is_owner !== view.is_owner)
+  ) {
+    setLoaded(view);
+  }
   const updateArtifact = useUpdateArtifactMutation();
 
   const handleVisibilityChange = async (isPublic: boolean) => {
@@ -45,7 +64,13 @@ export function ArtifactPage() {
     }
   };
 
-  if (isLoading) {
+  // Fetched again first: the view token may have expired in a background tab.
+  const handleReload = async () => {
+    const { data } = await refetch();
+    if (data) setLoaded(data);
+  };
+
+  if (!isFetchedAfterMount) {
     return (
       <div className={styles.page}>
         <div className={styles.status} role="status" aria-live="polite">
@@ -55,7 +80,7 @@ export function ArtifactPage() {
     );
   }
 
-  if (!view) {
+  if (!view || !loaded) {
     const notFound = (error as ServiceError | null)?.status === 404;
     return (
       <div className={styles.page}>
@@ -90,6 +115,8 @@ export function ArtifactPage() {
     );
   }
 
+  const hasNewVersion = view.version !== loaded.version;
+
   return (
     <div className={styles.page}>
       <header className={styles.bar}>
@@ -100,7 +127,8 @@ export function ArtifactPage() {
         <div className={styles.heading}>
           <h1 className={styles.title}>{view.title}</h1>
           <span className={styles.meta}>
-            v{view.version} · Updated {formatRelativeTime(view.updated_at)}
+            v{loaded.version}
+            {!hasNewVersion && ` · Updated ${formatRelativeTime(view.updated_at)}`}
           </span>
         </div>
         <div className={styles.actions}>
@@ -135,7 +163,15 @@ export function ArtifactPage() {
           </Button>
         </div>
       </header>
-      <ArtifactFrame view={view} className={styles.frame} />
+      {hasNewVersion && (
+        <div className={styles.update} role="status">
+          <span>New version available</span>
+          <Button size="sm" variant="outline" onClick={() => void handleReload()}>
+            Reload
+          </Button>
+        </div>
+      )}
+      <ArtifactFrame view={{ ...view, version: loaded.version }} className={styles.frame} />
     </div>
   );
 }
