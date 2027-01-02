@@ -84,6 +84,7 @@ func New(a *app.App) *Module {
 		live: map[string]*claude.Session{},
 	}
 	m.runTurn = m.startTurn
+	m.subs.load = m.subagentByTask
 	a.Hooks.StartChatTurn = m.hookStartTurn
 	a.Hooks.CancelChatTurn = func(chatID string) error { m.cancelTurn(chatID, 10*time.Second); return nil }
 	a.Hooks.ChatTurnActive = m.busy

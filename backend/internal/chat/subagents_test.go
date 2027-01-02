@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"agentrove/internal/auth"
 	"agentrove/internal/claude"
@@ -197,6 +198,114 @@ func TestNestedSubagentWorkJoinsItsRoot(t *testing.T) {
 	}
 	if _, ok := r.get(testChat, "n1"); ok {
 		t.Fatal("nested agent listed as its own subagent")
+	}
+}
+
+// What the CLI prints when Claude continues a finished subagent: the same task
+// id, started by the SendMessage call, and messages under the first Agent call.
+func TestFinishedSubagentContinues(t *testing.T) {
+	for name, between := range map[string]func(*Module){
+		"at once": func(*Module) {},
+		"after it left memory": func(m *Module) {
+			m.flushSubagents(context.Background())
+			m.subs.now = func() time.Time { return time.Now().Add(2 * subagentGrace) }
+			m.flushSubagents(context.Background())
+			if _, ok := m.subs.get(testChat, "a1"); ok {
+				t.Fatal("still in memory")
+			}
+		},
+		"stored without its task id": func(m *Module) {
+			m.flushSubagents(context.Background())
+			if _, err := m.st.db.Exec(`UPDATE chat_subagents SET task_id = ''`); err != nil {
+				t.Fatal(err)
+			}
+			m.subs = newSubagentTracker()
+			m.subs.load = m.subagentByTask
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, d := newTestModule(t)
+			say := func(msg claude.Message) { m.onSessionMessage(testChat, msg) }
+			list := func(run string) {
+				tasks := []map[string]any{}
+				if run != "" {
+					tasks = append(tasks, map[string]any{"task_id": "ag1", "run_id": run, "task_type": "local_agent", "description": "Build fixes"})
+				}
+				say(systemMsg("background_tasks_changed", map[string]any{"tasks": tasks}))
+			}
+			task := func(subtype, run, tool string, more map[string]any) {
+				more["task_id"], more["run_id"], more["tool_use_id"], more["task_type"], more["description"] = "ag1", run, tool, "local_agent", "Build fixes"
+				say(systemMsg(subtype, more))
+			}
+			m.attached[testChat] = &turn{in: newInbox()}
+
+			say(cliMsg("assistant", "", agentCall("a1", false)))
+			task("task_started", "r1", "a1", map[string]any{"prompt": "Fix the editor"})
+			say(cliMsg("assistant", "a1", map[string]any{"type": "tool_use", "id": "t1", "name": "Bash", "input": map[string]any{"command": "sleep 99"}}))
+			task("task_notification", "r1", "a1", map[string]any{"status": "completed", "summary": "First answer"})
+			s, _ := m.subs.get(testChat, "a1")
+			if s.Status != subagentCompleted || s.Result != "First answer" {
+				t.Fatalf("first run = %+v", s)
+			}
+			between(m)
+
+			say(cliMsg("assistant", "", map[string]any{"type": "tool_use", "id": "m1", "name": "SendMessage", "input": map[string]any{"to": "ag1", "message": "Now the tests"}}))
+			list("r2")
+			task("task_started", "r2", "m1", map[string]any{"prompt": "Now the tests"})
+			resumed := cliMsg("user", "", toolResult("m1", "{}", false))
+			resumed.ToolUseResult = json.RawMessage(`{"success":true,"resumedAgentId":"ag1","pin":{"id":"ag1"}}`)
+			say(resumed)
+			task("task_notification", "r1", "a1", map[string]any{"status": "failed"}) // late, of the first run
+			say(claude.Message{Type: "result"})
+			s, ok := m.subs.get(testChat, "a1")
+			if !ok || s.Status != subagentRunning || !s.Background || s.TaskID != "ag1" || s.FinishedAt != nil || s.Result != "" || s.Prompt != "Fix the editor" {
+				t.Fatalf("continued = %+v", s)
+			}
+			var log []string
+			for _, a := range s.Activity {
+				log = append(log, a.Kind+":"+firstNonEmpty(a.Text, a.Status))
+			}
+			if got := strings.Join(log, " | "); got != "tool:failed | text:First answer | message:Now the tests" {
+				t.Fatalf("log = %s", got)
+			}
+
+			say(cliMsg("assistant", "", map[string]any{"type": "tool_use", "id": "m2", "name": "SendMessage", "input": map[string]any{"to": "ag1", "message": "And the docs"}}))
+			queued := cliMsg("user", "", toolResult("m2", "{}", false))
+			queued.ToolUseResult = json.RawMessage(`{"success":true,"queuedForAgent":true,"pin":{"id":"ag1"}}`)
+			say(queued)
+			say(cliMsg("assistant", "a1", map[string]any{"type": "text", "text": "Second answer"}))
+			task("task_notification", "r2", "m1", map[string]any{"status": "completed", "summary": "x"})
+			list("")
+			// The queued message came too late, so it starts a run of its own.
+			list("r3")
+			task("task_started", "r3", "m2", map[string]any{"prompt": "And the docs"})
+			s, _ = m.subs.get(testChat, "a1")
+			if n := len(s.Activity); s.Status != subagentRunning || n != 5 || s.Activity[3].Text != "And the docs" {
+				t.Fatalf("third run = %+v", s)
+			}
+			list("") // and ends without a notification
+			m.flushSubagents(context.Background())
+			var status, taskID string
+			var rows int
+			if err := d.QueryRow(`SELECT status, task_id, (SELECT COUNT(1) FROM chat_subagents) FROM chat_subagents WHERE id = 'a1'`).Scan(&status, &taskID, &rows); err != nil {
+				t.Fatal(err)
+			}
+			if status != subagentCompleted || taskID != "ag1" || rows != 1 {
+				t.Fatalf("stored %s %s, %d rows", status, taskID, rows)
+			}
+		})
+	}
+}
+
+// The CLI frames a report for the model; the structured result has it plain.
+func TestAnswerIsTheReportWithoutItsFrame(t *testing.T) {
+	r := newSubagentTracker()
+	r.handle(testChat, cliMsg("assistant", "", agentCall("a1", false)))
+	done := cliMsg("user", "", toolResult("a1", "[Subagent hand-back] …\n  All fixed\nagentId: ag1", false))
+	done.ToolUseResult = json.RawMessage(`{"status":"completed","agentId":"ag1","content":[{"type":"text","text":"All fixed"}]}`)
+	r.handle(testChat, done)
+	if s, _ := r.get(testChat, "a1"); s.Result != "All fixed" || s.TaskID != "ag1" || s.Status != subagentCompleted {
+		t.Fatalf("answered subagent = %+v", s)
 	}
 }
 

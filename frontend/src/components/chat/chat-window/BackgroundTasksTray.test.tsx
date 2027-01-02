@@ -142,6 +142,17 @@ describe('BackgroundTasksTray', () => {
     expect(stopBackgroundTask).toHaveBeenCalledWith('c1', 'm1');
   });
 
+  it('keeps the task of a subagent that reads as finished', () => {
+    subagentsByChat.c1 = [subagent({ status: 'completed', task_id: 't1' })];
+    useBackgroundTasksStore
+      .getState()
+      .setChatTasks('c1', [
+        task({ id: 't1', kind: 'agent', title: 'Review the diff', tool_id: 'a1' }),
+      ]);
+    render(<BackgroundTasksTray chatId="c1" />);
+    expect(screen.getByText('1 task')).toBeTruthy();
+  });
+
   it('collapses to the summary line', () => {
     useBackgroundTasksStore.getState().setChatTasks('c1', [task()]);
     render(<BackgroundTasksTray chatId="c1" />);

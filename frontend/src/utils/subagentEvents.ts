@@ -1,7 +1,15 @@
-import type { AssistantStreamEvent, Subagent, SubagentStep } from '@/types/chat.types';
+import type {
+  AssistantStreamEvent,
+  MessageAttachment,
+  Subagent,
+  SubagentStep,
+} from '@/types/chat.types';
 
 // The tool a step is shown as when only its title was kept.
 export const UNKNOWN_STEP_TOOL = 'subagent_step';
+
+// One array, so a message that didn't change isn't drawn again.
+const NO_ATTACHMENTS: MessageAttachment[] = [];
 
 const STATUS_EVENT = {
   started: 'tool_started',
@@ -27,6 +35,14 @@ export function subagentEvents(
       events.push({ type: 'assistant_text', text: entry.text ?? '', ts });
     } else if (entry.kind === 'thinking') {
       events.push({ type: 'assistant_thinking', thinking: entry.text ?? '', ts });
+    } else if (entry.kind === 'message') {
+      events.push({
+        type: 'user_steering',
+        queued_message_id: entry.id || `${subagent.id}:${events.length}`,
+        text: entry.text ?? '',
+        attachments: NO_ATTACHMENTS,
+        ts,
+      });
     } else {
       const step = entry.id ? stepById.get(entry.id) : undefined;
       let status = step?.status ?? entry.status ?? 'completed';

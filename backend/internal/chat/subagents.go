@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -24,6 +25,10 @@ import (
 // wrote, and its tool calls by title) and its outcome. What each tool call was
 // given and returned goes to rows of its own (subagentStep), so its view reads
 // like the main thread. Resuming a session doesn't need any of it.
+//
+// A subagent isn't over for good when it finishes: Claude can send it a message
+// later, even after a restart, and the CLI carries on with it under the same
+// task id. It then runs again here too, as the same subagent.
 
 const (
 	subagentRunning   = "running"
@@ -52,12 +57,13 @@ const (
 	keepSubagents      = 50 // per chat
 	subagentFlushEvery = 750 * time.Millisecond
 	// A finished subagent stays in memory this long so a late task
-	// notification can still correct an inferred outcome.
+	// notification can still correct an inferred outcome. Claude continuing it
+	// after that brings it back from the database.
 	subagentGrace = time.Minute
 )
 
 type subagentActivity struct {
-	Kind   string  `json:"kind"` // text | thinking | tool
+	Kind   string  `json:"kind"` // text | thinking | tool | message (Claude to the subagent)
 	ID     string  `json:"id,omitempty"`
 	Name   string  `json:"name,omitempty"`
 	Title  string  `json:"title,omitempty"`
@@ -126,8 +132,9 @@ type subagent struct {
 	Result       string `json:"result,omitempty"`
 	ToolCount    int    `json:"tool_count"`
 	LastActivity string `json:"last_activity"`
-	// TaskID is the CLI's background task id, for stopping it; live only.
-	TaskID     string             `json:"task_id,omitempty"`
+	// TaskID is the CLI's id for it, for stopping and continuing it.
+	TaskID string `json:"task_id,omitempty"`
+	// StartedAt and FinishedAt are of its latest run.
 	StartedAt  float64            `json:"started_at"`
 	FinishedAt *float64           `json:"finished_at"`
 	Activity   []subagentActivity `json:"activity,omitempty"`
@@ -156,6 +163,11 @@ type liveSubagent struct {
 	inserted bool
 	// listed: seen in the CLI's background task list, so leaving it means done.
 	listed bool
+	// runID is the CLI's id for the latest run; empty if it didn't say.
+	runID string
+	// queued are the messages sent to it during this run. The CLI starts a new
+	// run with one that came too late.
+	queued []string
 }
 
 type subagentTracker struct {
@@ -164,13 +176,28 @@ type subagentTracker struct {
 	// nested maps an Agent call made inside a subagent to its top-level
 	// subagent, whose log its work joins.
 	nested map[string]map[string]string
+	// sent are the texts of this turn's SendMessage calls still to return.
+	sent map[string]map[string]string
 	// steps are the tool calls started or returned since the last flush.
 	steps []subagentStep
 	now   func() time.Time
+	// load finds a stored subagent by task id, or by description when it was
+	// stored without one.
+	load func(chatID, taskID, description string) (subagent, bool)
+	// wake asks for a flush now, when a subagent starts.
+	wake chan struct{}
 }
 
 func newSubagentTracker() *subagentTracker {
-	return &subagentTracker{chats: map[string]map[string]*liveSubagent{}, nested: map[string]map[string]string{}, now: time.Now}
+	return &subagentTracker{chats: map[string]map[string]*liveSubagent{}, nested: map[string]map[string]string{},
+		sent: map[string]map[string]string{}, now: time.Now, wake: make(chan struct{}, 1)}
+}
+
+func (r *subagentTracker) flushSoon() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
 }
 
 type cliBlock struct {
@@ -196,8 +223,6 @@ func contentBlocks(raw json.RawMessage) []cliBlock {
 	_ = json.Unmarshal(msg.Content, &blocks) // a plain-string content has no blocks
 	return blocks
 }
-
-func isAgentTool(name string) bool { return name == "Agent" || name == "Task" }
 
 func unixSeconds(t time.Time) float64 { return float64(t.UnixMilli()) / 1000 }
 
@@ -244,11 +269,17 @@ func (r *subagentTracker) handle(chatID string, msg claude.Message) {
 	if parent == "" {
 		for _, b := range blocks {
 			switch {
-			case msg.Type == "assistant" && b.Type == "tool_use" && isAgentTool(b.Name):
+			case msg.Type == "assistant" && b.Type == "tool_use" && claude.IsAgentTool(b.Name):
 				r.spawn(chatID, b, now)
+			case msg.Type == "assistant" && b.Type == "tool_use" && b.Name == "SendMessage":
+				r.sending(chatID, b)
 			case msg.Type == "user" && b.Type == "tool_result":
 				if s := r.chats[chatID][b.ToolUseID]; s != nil {
 					r.returned(s, b, msg.ToolUseResult, now)
+				}
+				if text, ok := r.sent[chatID][b.ToolUseID]; ok {
+					delete(r.sent[chatID], b.ToolUseID)
+					r.messaged(chatID, b.ToolUseID, text, msg.ToolUseResult, now)
 				}
 			}
 		}
@@ -293,7 +324,7 @@ func (r *subagentTracker) handle(chatID string, msg claude.Message) {
 			if input, ok := clipStrings(input, maxStepString).(map[string]any); ok {
 				r.steps = append(r.steps, subagentStep{ID: b.ID, Name: b.Name, Title: title, Status: "started", Input: input, ParentID: nestedIn, chatID: chatID, subagentID: s.ID})
 			}
-			if isAgentTool(b.Name) {
+			if claude.IsAgentTool(b.Name) {
 				if r.nested[chatID] == nil {
 					r.nested[chatID] = map[string]string{}
 				}
@@ -322,8 +353,9 @@ func (s *liveSubagent) add(a subagentActivity) {
 	}
 }
 
+// lastText is the last thing it wrote since it was last sent a message.
 func (s *liveSubagent) lastText() string {
-	for i := len(s.Activity) - 1; i >= 0; i-- {
+	for i := len(s.Activity) - 1; i >= 0 && s.Activity[i].Kind != "message"; i-- {
 		if s.Activity[i].Kind == "text" {
 			return s.Activity[i].Text
 		}
@@ -357,41 +389,83 @@ func (r *subagentTracker) spawn(chatID string, b cliBlock, now float64) {
 		SubagentType: firstNonEmpty(str("subagent_type"), "general-purpose"), Model: str("model"), Prompt: clipRunes(str("prompt"), maxSubagentPrompt),
 		Background: bg, Status: subagentRunning, StartedAt: now,
 	}}
+	r.flushSoon()
+}
+
+func (r *subagentTracker) sending(chatID string, b cliBlock) {
+	var input struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(b.Input, &input) != nil || strings.TrimSpace(input.Message) == "" {
+		return // not text: a request between agents
+	}
+	if r.sent[chatID] == nil {
+		r.sent[chatID] = map[string]string{}
+	}
+	r.sent[chatID][b.ID] = input.Message
+}
+
+// messaged logs a message that a running subagent reads when it gets to it.
+// One that made a finished subagent continue came with its task_started.
+func (r *subagentTracker) messaged(chatID, toolID, text string, toolUseResult json.RawMessage, now float64) {
+	var res struct {
+		Queued bool `json:"queuedForAgent"`
+		Pin    struct {
+			ID string `json:"id"`
+		} `json:"pin"`
+	}
+	if json.Unmarshal(toolUseResult, &res) != nil || !res.Queued {
+		return
+	}
+	if s := r.byTask(chatID, res.Pin.ID); s != nil && s.Status == subagentRunning {
+		s.addMessage(toolID, text, now)
+		s.queued = append(s.queued, text)
+	}
+}
+
+func (s *liveSubagent) addMessage(toolID, text string, now float64) {
+	s.add(subagentActivity{Kind: "message", ID: toolID, Text: clipRunes(strings.TrimSpace(text), maxSubagentText), At: now})
+	s.dirty = true
+}
+
+func (r *subagentTracker) byTask(chatID, taskID string) *liveSubagent {
+	if taskID == "" {
+		return nil
+	}
+	for _, s := range r.chats[chatID] {
+		if s.TaskID == taskID {
+			return s
+		}
+	}
+	return nil
 }
 
 // returned handles the spawning tool call's result: the subagent's answer,
 // or for a background subagent only the news that it was launched.
 func (r *subagentTracker) returned(s *liveSubagent, b cliBlock, toolUseResult json.RawMessage, now float64) {
-	var res struct {
-		Status  string `json:"status"`
-		AgentID string `json:"agentId"`
-		TaskID  string `json:"taskId"` // remote agents
+	res := claude.ParseAgentResult(b.Content, toolUseResult)
+	if s.TaskID == "" && res.TaskID != "" {
+		s.TaskID, s.dirty = res.TaskID, true
 	}
-	_ = json.Unmarshal(toolUseResult, &res)
-	launched := res.Status == "async_launched" || res.Status == "remote_launched"
 	if s.Status != subagentRunning {
 		// A notification or the task list settled it first; the answer itself
 		// is still the better result.
-		if text := strings.TrimSpace(claude.ResultText(b.Content)); !b.IsError && !launched && text != "" {
-			s.Result, s.dirty = clipRunes(text, maxSubagentResult), true
+		if !b.IsError && !res.Launched && res.Text != "" {
+			s.Result, s.dirty = clipRunes(res.Text, maxSubagentResult), true
 		}
 		return
 	}
 	// The result's own status decides when it has one: a foreground call the
 	// task list showed (so marked background) still returns its answer here.
-	if !b.IsError && (launched || (res.Status == "" && s.Background)) {
-		s.Background = true
-		if s.TaskID == "" {
-			s.TaskID = firstNonEmpty(res.AgentID, res.TaskID)
-		}
-		s.dirty = true
+	if !b.IsError && (res.Launched || (!res.HasStatus && s.Background)) {
+		s.Background, s.dirty = true, true
 		return
 	}
 	status := subagentCompleted
 	if b.IsError {
 		status = subagentFailed
 	}
-	s.finish(status, claude.ResultText(b.Content), now)
+	s.finish(status, res.Text, now)
 }
 
 func (s *liveSubagent) finish(status, result string, now float64) {
@@ -408,39 +482,124 @@ func (s *liveSubagent) finish(status, result string, now float64) {
 	s.dirty = true
 }
 
+// cliTask is a task_started or task_notification message.
+type cliTask struct {
+	TaskID string `json:"task_id"`
+	// RunID tells the runs of a continued task apart.
+	RunID       string `json:"run_id"`
+	TaskType    string `json:"task_type"`
+	ToolUseID   string `json:"tool_use_id"`
+	Description string `json:"description"`
+	Prompt      string `json:"prompt"`
+	Status      string `json:"status"`
+	Summary     string `json:"summary"`
+}
+
 func (r *subagentTracker) system(chatID string, msg claude.Message) {
-	var m struct {
-		TaskID    string `json:"task_id"`
-		ToolUseID string `json:"tool_use_id"`
-		Status    string `json:"status"`
-		Summary   string `json:"summary"`
+	if msg.Subtype != "task_started" && msg.Subtype != "task_notification" {
+		return
 	}
-	if json.Unmarshal(msg.Raw, &m) != nil || m.TaskID == "" {
+	var m cliTask
+	if json.Unmarshal(msg.Raw, &m) != nil || m.TaskID == "" || isShellTask(m.TaskType) {
+		return
+	}
+	if msg.Subtype == "task_started" {
+		r.taskStarted(chatID, m)
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	switch msg.Subtype {
-	case "task_started":
-		if s := r.chats[chatID][m.ToolUseID]; s != nil && s.TaskID != m.TaskID {
-			s.TaskID, s.dirty = m.TaskID, true
+	s := r.byTask(chatID, m.TaskID)
+	if s == nil || (m.RunID != "" && s.runID != "" && m.RunID != s.runID) {
+		return // not a subagent, or one that has started again since
+	}
+	status := m.Status
+	if status != subagentFailed && status != subagentStopped {
+		status = subagentCompleted
+	}
+	s.finish(status, firstNonEmpty(s.Result, s.lastText(), m.Summary), unixSeconds(r.now()))
+}
+
+// taskStarted links a subagent to its task, and has one that had finished run
+// again when Claude continues it. That start names the SendMessage call (or none)
+// instead of the Agent call; the subagent's own messages keep naming the latter.
+func (r *subagentTracker) taskStarted(chatID string, m cliTask) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.nested[chatID][m.ToolUseID] != "" {
+		return // a subagent's own subagent
+	}
+	s := r.chats[chatID][m.ToolUseID]
+	if s == nil {
+		s = r.byTask(chatID, m.TaskID)
+	}
+	loaded := false
+	if s == nil && r.load != nil {
+		stored, ok := r.load(chatID, m.TaskID, clipRunes(m.Description, maxSubagentTitle))
+		if !ok {
+			return
 		}
-	case "task_notification":
-		for _, s := range r.chats[chatID] {
-			if s.TaskID != m.TaskID {
-				continue
-			}
-			status := m.Status
-			if status != subagentFailed && status != subagentStopped {
-				status = subagentCompleted
-			}
-			result := s.lastText()
-			if s.Result != "" {
-				result = s.Result
-			}
-			s.finish(status, firstNonEmpty(result, m.Summary), unixSeconds(r.now()))
+		// One without a task id may be in memory still.
+		if s = r.chats[chatID][stored.ID]; s == nil {
+			s, loaded = r.restore(stored), true
 		}
 	}
+	if s == nil {
+		return
+	}
+	again := loaded || m.ToolUseID != s.ID || (s.runID != "" && m.RunID != "" && m.RunID != s.runID)
+	s.TaskID, s.runID, s.dirty = m.TaskID, m.RunID, true
+	if again && s.Status != subagentRunning {
+		r.resume(s, m, unixSeconds(r.now()))
+	}
+}
+
+// restore takes a stored subagent back into memory.
+func (r *subagentTracker) restore(stored subagent) *liveSubagent {
+	s := &liveSubagent{subagent: stored, inserted: true}
+	chatID := s.ChatID
+	if r.chats[chatID] == nil {
+		r.chats[chatID] = map[string]*liveSubagent{}
+	}
+	r.chats[chatID][s.ID] = s
+	for _, a := range s.Activity {
+		if a.Kind == "tool" && claude.IsAgentTool(a.Name) {
+			if r.nested[chatID] == nil {
+				r.nested[chatID] = map[string]string{}
+			}
+			r.nested[chatID][a.ID] = s.ID
+		}
+	}
+	return s
+}
+
+// resume starts a finished subagent's next run, with the message it got.
+func (r *subagentTracker) resume(s *liveSubagent, m cliTask, now float64) {
+	// What the last run left open won't return any more.
+	for i := range s.Activity {
+		if a := &s.Activity[i]; a.Kind == "tool" && a.Status == "started" {
+			a.Status = "failed"
+			r.steps = append(r.steps, subagentStep{ID: a.ID, Name: a.Name, Title: a.Title, Status: a.Status, chatID: s.ChatID, subagentID: s.ID})
+		}
+	}
+	// Its answer so far stays in the log; it isn't always there already.
+	if answer := clipRunes(s.Result, maxSubagentText); answer != "" && answer != s.lastText() {
+		at := now
+		if s.FinishedAt != nil {
+			at = *s.FinishedAt
+		}
+		s.add(subagentActivity{Kind: "text", Text: answer, At: at})
+	}
+	if text := strings.TrimSpace(m.Prompt); text != "" {
+		if !slices.Contains(s.queued, m.Prompt) {
+			s.addMessage(m.ToolUseID, text, now)
+		}
+		s.LastActivity = firstLine(text)
+	}
+	s.Status, s.Result, s.Background = subagentRunning, "", true
+	s.StartedAt, s.FinishedAt = now, nil
+	s.listed, s.queued, s.dirty = false, nil, true
+	r.flushSoon()
 }
 
 // syncTasks follows the CLI's background task list: a background subagent
@@ -475,6 +634,7 @@ func (r *subagentTracker) turnEnded(chatID string) {
 	now := unixSeconds(r.now())
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	delete(r.sent, chatID)
 	for _, s := range r.chats[chatID] {
 		if s.Status == subagentRunning && !s.Background && !s.listed {
 			s.finish(subagentStopped, "", now)
@@ -487,6 +647,7 @@ func (r *subagentTracker) stopAll(chatID string) {
 	now := unixSeconds(r.now())
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	delete(r.sent, chatID)
 	for _, s := range r.chats[chatID] {
 		if s.Status == subagentRunning {
 			s.finish(subagentStopped, "", now)
@@ -574,6 +735,8 @@ func (m *Module) runSubagentFlush(ctx context.Context) {
 			return
 		case <-t.C:
 			m.flushSubagents(ctx)
+		case <-m.subs.wake:
+			m.flushSubagents(ctx)
 		}
 	}
 }
@@ -609,12 +772,13 @@ func (m *Module) saveSubagent(ctx context.Context, s subagent, insert bool) erro
 	if s.FinishedAt != nil {
 		finished = db.NT(fromUnixSeconds(*s.FinishedAt))
 	}
-	_, err := m.st.db.ExecContext(ctx, `INSERT INTO chat_subagents (id, chat_id, description, subagent_type, model, prompt, background, status, result, tool_count, last_activity, activity, started_at, finished_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := m.st.db.ExecContext(ctx, `INSERT INTO chat_subagents (id, chat_id, description, subagent_type, model, prompt, background, status, result, tool_count, last_activity, activity, task_id, started_at, finished_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(chat_id, id) DO UPDATE SET model = excluded.model, background = excluded.background, status = excluded.status, result = excluded.result,
-			tool_count = excluded.tool_count, last_activity = excluded.last_activity, activity = excluded.activity, finished_at = excluded.finished_at`,
+			tool_count = excluded.tool_count, last_activity = excluded.last_activity, activity = excluded.activity,
+			task_id = excluded.task_id, started_at = excluded.started_at, finished_at = excluded.finished_at`,
 		s.ID, s.ChatID, s.Description, s.SubagentType, s.Model, s.Prompt, s.Background, s.Status, s.Result, s.ToolCount, s.LastActivity,
-		db.J(s.Activity), db.T(fromUnixSeconds(s.StartedAt)), finished)
+		db.J(s.Activity), s.TaskID, db.T(fromUnixSeconds(s.StartedAt)), finished)
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
 			return nil // the chat was deleted meanwhile
@@ -715,14 +879,14 @@ func (m *Module) reconcileSubagents(ctx context.Context) {
 	}
 }
 
-const subagentColumns = `id, chat_id, description, subagent_type, model, background, status, result, tool_count, last_activity, started_at, finished_at`
+const subagentColumns = `id, chat_id, description, subagent_type, model, background, status, result, tool_count, last_activity, task_id, started_at, finished_at`
 
 func scanSubagent(row interface{ Scan(...any) error }, extra ...any) (subagent, error) {
 	var s subagent
 	var started db.Time
 	var finished db.NullTime
 	err := row.Scan(append([]any{&s.ID, &s.ChatID, &s.Description, &s.SubagentType, &s.Model, &s.Background, &s.Status, &s.Result,
-		&s.ToolCount, &s.LastActivity, &started, &finished}, extra...)...)
+		&s.ToolCount, &s.LastActivity, &s.TaskID, &started, &finished}, extra...)...)
 	s.StartedAt = unixSeconds(started.Time)
 	if finished.Valid {
 		f := unixSeconds(finished.Time.Time)
@@ -784,16 +948,34 @@ func (m *Module) getSubagent(w http.ResponseWriter, r *http.Request) error {
 	if s, ok := m.subs.get(c.ID, id); ok {
 		return httpx.OK(w, s)
 	}
-	var prompt string
-	var activity db.JSON[[]subagentActivity]
-	s, err := scanSubagent(m.st.db.QueryRowContext(r.Context(), `SELECT `+subagentColumns+`, prompt, activity FROM chat_subagents WHERE chat_id = ? AND id = ?`, c.ID, id),
-		&prompt, &activity)
+	s, err := m.storedSubagent(r.Context(), `id = ?`, c.ID, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return httpx.NotFound("Subagent not found")
 	}
 	if err != nil {
 		return err
 	}
-	s.Prompt, s.Activity = prompt, activity.V
 	return httpx.OK(w, s.detail())
+}
+
+// storedSubagent reads one subagent of a chat in full; where may end in an
+// ORDER BY.
+func (m *Module) storedSubagent(ctx context.Context, where, chatID string, args ...any) (subagent, error) {
+	var prompt string
+	var activity db.JSON[[]subagentActivity]
+	s, err := scanSubagent(m.st.db.QueryRowContext(ctx, `SELECT `+subagentColumns+`, prompt, activity FROM chat_subagents WHERE chat_id = ? AND `+where+` LIMIT 1`,
+		append([]any{chatID}, args...)...), &prompt, &activity)
+	s.Prompt, s.Activity = prompt, activity.V
+	return s, err
+}
+
+// subagentByTask finds the subagent Claude continues after it left memory. One
+// from before task ids were stored goes by its description.
+func (m *Module) subagentByTask(chatID, taskID, description string) (subagent, bool) {
+	s, err := m.storedSubagent(context.Background(), `(task_id = ? OR (task_id = '' AND description = ? AND description != ''))
+		ORDER BY task_id DESC, started_at DESC`, chatID, taskID, description)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		slog.Warn("find continued subagent", "chat", chatID, "err", err)
+	}
+	return s, err == nil
 }

@@ -280,6 +280,13 @@ func (t *Translator) user(m Message) []Event {
 		}
 		p["status"] = "completed"
 		p["result"] = resultValue(b.Content)
+		if name, _ := p["name"].(string); IsAgentTool(name) && len(m.ToolUseResult) > 0 {
+			if res := ParseAgentResult(b.Content, m.ToolUseResult); res.Launched {
+				p["result"] = nil // notes to the model; the report comes later
+			} else {
+				p["result"] = res.Text
+			}
+		}
 		out = append(out, Event{Kind: "tool_completed", Payload: map[string]any{"tool": clone(p)}})
 	}
 	return out
@@ -446,6 +453,46 @@ func resultValue(raw json.RawMessage) any {
 // ResultValue is a tool result the way the tool cards read it.
 func ResultValue(raw json.RawMessage) any { return resultValue(raw) }
 
+// AgentResult is what an Agent tool call returned.
+type AgentResult struct {
+	// Text is the subagent's report, or the CLI's note that it was launched.
+	Text string
+	// TaskID names the subagent from here on: to message it or to stop it.
+	TaskID string
+	// HasStatus: the CLI said how the call ended, so Launched can be trusted.
+	HasStatus bool
+	// Launched: it works on in the background and reports later.
+	Launched bool
+}
+
+// ParseAgentResult reads an Agent call's tool_result content and the
+// structured tool_use_result next to it. The content is written for the model:
+// it frames the report with instructions and usage, so the structured report
+// goes first.
+func ParseAgentResult(content, structured json.RawMessage) AgentResult {
+	var res struct {
+		Status  string          `json:"status"`
+		AgentID string          `json:"agentId"`
+		TaskID  string          `json:"taskId"` // remote agents
+		Content json.RawMessage `json:"content"`
+	}
+	_ = json.Unmarshal(structured, &res)
+	out := AgentResult{
+		Text: strings.TrimSpace(ResultText(res.Content)), TaskID: res.AgentID, HasStatus: res.Status != "",
+		Launched: res.Status == "async_launched" || res.Status == "remote_launched",
+	}
+	if out.TaskID == "" {
+		out.TaskID = res.TaskID
+	}
+	if out.Text == "" {
+		out.Text = strings.TrimSpace(ResultText(content))
+	}
+	return out
+}
+
+// IsAgentTool reports whether a tool spawns a subagent.
+func IsAgentTool(name string) bool { return name == "Agent" || name == "Task" }
+
 // ResultText flattens tool_result content to text.
 func ResultText(raw json.RawMessage) string {
 	switch v := resultValue(raw).(type) {
@@ -529,6 +576,10 @@ func ToolTitle(name string, input map[string]any) string {
 	case "Agent", "Task":
 		if d := str("description"); d != "" {
 			return d
+		}
+	case "SendMessage":
+		if s := str("summary"); s != "" {
+			return "Message: " + s
 		}
 	}
 	return name

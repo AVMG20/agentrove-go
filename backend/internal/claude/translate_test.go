@@ -174,3 +174,21 @@ func TestToolsRunning(t *testing.T) {
 		t.Fatal("a subagent's tool counted as the turn's")
 	}
 }
+
+// An Agent call's card shows the report, not what the CLI tells the model
+// around it, and nothing for one that only launched.
+func TestAgentCallResult(t *testing.T) {
+	for structured, want := range map[string]any{
+		`{"status":"completed","content":[{"type":"text","text":"All fixed"}]}`: "All fixed",
+		`{"status":"async_launched","agentId":"ag1"}`:                           nil,
+		``: "framed",
+	} {
+		tr := NewTranslator()
+		tr.Handle(Message{Type: "assistant", Message: json.RawMessage(`{"content":[{"type":"tool_use","id":"a1","name":"Agent","input":{}}]}`)})
+		events, _ := tr.Handle(Message{Type: "user", ToolUseResult: json.RawMessage(structured),
+			Message: json.RawMessage(`{"content":[{"type":"tool_result","tool_use_id":"a1","content":"framed"}]}`)})
+		if got := events[0].Payload["tool"].(map[string]any)["result"]; got != want {
+			t.Fatalf("%s: result = %v", structured, got)
+		}
+	}
+}

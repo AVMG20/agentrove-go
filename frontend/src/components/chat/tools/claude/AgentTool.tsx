@@ -21,6 +21,13 @@ const LazyExpandedModal = lazyNamed(
   'AgentToolExpandedModal',
 );
 
+const BACKGROUND_STATUS = {
+  running: 'started',
+  completed: 'completed',
+  failed: 'failed',
+  stopped: 'failed',
+} as const;
+
 interface AgentToolProps {
   tool: ToolAggregate;
   chatId?: string;
@@ -36,8 +43,11 @@ export function AgentTool({ tool, chatId }: AgentToolProps) {
   const siblingAgents = useAgentToolsContext();
   // Set once the session panel tracks this subagent (top-level spawns).
   const subagent = useSubagentSummary(chatId, tool.id);
-  // A background subagent's call returns at launch; it's still working.
-  const inBackground = subagent?.status === 'running' && subagent.background;
+  // A background subagent's call returns at launch: how it goes is up to the
+  // subagent. So it is for one Claude continued later.
+  const background = subagent?.background ? subagent : undefined;
+  const inBackground = background?.status === 'running';
+  const status = background ? BACKGROUND_STATUS[background.status] : tool.status;
 
   if (prevToolIdRef.current !== tool.id) {
     prevToolIdRef.current = tool.id;
@@ -51,7 +61,10 @@ export function AgentTool({ tool, chatId }: AgentToolProps) {
   const description = tool.input?.description as string | undefined;
   const subagentType = tool.input?.subagent_type as string | undefined;
 
-  const result = extractResultText(tool.result);
+  // Older messages hold the launch notes of a background call as its result.
+  const returned = extractResultText(tool.result);
+  const result =
+    returned && !returned.startsWith('Async agent launched') ? returned : background?.result;
   // Scoped context for nested Agent tools so they see their own siblings
   const childAgentTools = useMemo(
     () => tool.children.filter((c) => c.name === 'Agent'),
@@ -82,10 +95,11 @@ export function AgentTool({ tool, chatId }: AgentToolProps) {
     <>
       <ToolCard
         icon={<Bot className={toolIcon.icon} />}
-        status={inBackground ? 'started' : tool.status}
+        status={status}
         title={(status) => {
           const type = subagentType || 'general-purpose';
           if (inBackground) return `Agent running in background (${type})`;
+          if (background?.status === 'stopped') return `Agent stopped (${type})`;
           switch (status) {
             case 'completed':
               return `Agent completed (${type})`;

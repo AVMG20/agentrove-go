@@ -13,6 +13,11 @@ export function subagentStatusLabel(subagent: Subagent): string {
   return SUBAGENT_STATUS_LABEL[subagent.status];
 }
 
+// What it's doing or last did, on one line of plain text: it may be Markdown.
+export function subagentActivityLine(subagent: Subagent): string {
+  return subagent.last_activity.replace(/^#+\s+/, '').replace(/`|\*\*/g, '');
+}
+
 // Live while running, then how long it ran.
 export function subagentDuration(subagent: Subagent, now: number): string {
   const end = subagent.finished_at != null ? subagent.finished_at * 1000 : now;

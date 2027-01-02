@@ -40,6 +40,26 @@ describe('subagentEvents', () => {
     });
   });
 
+  it('shows a message Claude sent it later between its answers', () => {
+    const events = subagentEvents(
+      subagent({
+        result: 'Docs done',
+        activity: [
+          { kind: 'text', text: 'All green', at: 4 },
+          { kind: 'message', id: 'm1', text: 'Now the docs', at: 5 },
+          { kind: 'text', text: 'Docs done', at: 6 },
+        ],
+      }),
+      [],
+    );
+    expect(events.map((e) => e.type)).toEqual([
+      'assistant_text',
+      'user_steering',
+      'assistant_text',
+    ]);
+    expect(events[1]).toMatchObject({ queued_message_id: 'm1', text: 'Now the docs' });
+  });
+
   it('puts what a failed call returned as its error', () => {
     const [event] = subagentEvents(subagent({ activity: [call] }), [
       step({ status: 'failed', result: 'exit 1' }),

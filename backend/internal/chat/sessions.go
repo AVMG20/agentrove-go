@@ -164,6 +164,10 @@ type backgroundTask struct {
 	Stoppable bool    `json:"stoppable"`
 }
 
+func isShellTask(taskType string) bool {
+	return taskType == "local_bash" || taskType == "shell" || taskType == "bash"
+}
+
 func parseBackgroundTasks(raw json.RawMessage, prev []backgroundTask) []backgroundTask {
 	var msg struct {
 		Tasks []struct {
@@ -184,7 +188,7 @@ func parseBackgroundTasks(raw json.RawMessage, prev []backgroundTask) []backgrou
 	now := float64(time.Now().UnixMilli()) / 1000
 	for _, t := range msg.Tasks {
 		kind := "agent"
-		if t.TaskType == "local_bash" || t.TaskType == "shell" || t.TaskType == "bash" {
+		if isShellTask(t.TaskType) {
 			kind = "shell"
 		}
 		at, ok := started[t.TaskID]

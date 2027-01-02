@@ -11,6 +11,8 @@ const toolLoaders: Record<string, ToolModuleLoader> = {
   [UNKNOWN_STEP_TOOL]: () =>
     import('./common/TitleOnlyTool').then((m) => ({ default: m.TitleOnlyTool })),
   Agent: () => import('./claude/AgentTool').then((m) => ({ default: m.AgentTool })),
+  SendMessage: () =>
+    import('./claude/SendMessageTool').then((m) => ({ default: m.SendMessageTool })),
   WebSearch: () => import('./claude/WebSearch').then((m) => ({ default: m.WebSearch })),
   TodoWrite: () => import('./claude/TodoWrite').then((m) => ({ default: m.TodoWrite })),
   Write: () => import('./claude/FileOperationTool').then((m) => ({ default: m.WriteTool })),

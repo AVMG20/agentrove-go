@@ -11,6 +11,7 @@ import { useChatBackgroundTasks } from '@/store/backgroundTasksStore';
 import { useUIStore } from '@/store/uiStore';
 import type { BackgroundTask, Subagent } from '@/types/chat.types';
 import { formatElapsed } from '@/utils/backgroundTasks';
+import { subagentActivityLine } from '@/utils/subagents';
 import styles from './BackgroundTasksTray.module.scss';
 
 interface BackgroundTasksTrayProps {
@@ -71,6 +72,7 @@ function SubagentRow({
   now: number;
 }) {
   const title = subagent.description || subagent.subagent_type;
+  const activity = subagentActivityLine(subagent);
   return (
     <li>
       <button
@@ -82,9 +84,7 @@ function SubagentRow({
         <Bot className={styles['row-icon']} aria-hidden="true" />
         <span className={styles['row-title-wrap']}>
           <span className={styles['row-title']}>{title}</span>
-          {subagent.last_activity && (
-            <span className={styles['row-detail']}>{subagent.last_activity}</span>
-          )}
+          {activity && <span className={styles['row-detail']}>{activity}</span>}
         </span>
         <span className={styles.elapsed}>{formatElapsed(now - subagent.started_at * 1000)}</span>
         <ChevronRight className={styles['open-glyph']} aria-hidden="true" />
@@ -98,21 +98,21 @@ function plural(count: number, noun: string): string | false {
 }
 
 // Background work above the composer: each background task, and running
-// subagents. A task that belongs to a tracked subagent is shown as that subagent.
+// subagents. A running subagent's task is shown as that subagent; any other task
+// keeps its own row, so nothing that runs goes unseen.
 export const BackgroundTasksTray = memo(function BackgroundTasksTray({
   chatId,
 }: BackgroundTasksTrayProps) {
   const allTasks = useChatBackgroundTasks(chatId);
   const { data: allSubagents } = useChatSubagentsQuery(chatId);
-  const tasks = useMemo(() => {
-    const toolIds = new Set((allSubagents ?? []).map((s) => s.id));
-    const taskIds = new Set((allSubagents ?? []).flatMap((s) => (s.task_id ? [s.task_id] : [])));
-    return allTasks.filter((task) => !taskIds.has(task.id) && !toolIds.has(task.tool_id));
-  }, [allTasks, allSubagents]);
   const subagents = useMemo(
     () => (allSubagents ?? []).filter((s) => s.status === 'running'),
     [allSubagents],
   );
+  const tasks = useMemo(() => {
+    const ids = new Set(subagents.flatMap((s) => (s.task_id ? [s.id, s.task_id] : [s.id])));
+    return allTasks.filter((task) => !ids.has(task.id) && !ids.has(task.tool_id));
+  }, [allTasks, subagents]);
   const [collapsed, setCollapsed] = useState(false);
   const now = useSecondTick(tasks.length > 0 || subagents.length > 0);
 

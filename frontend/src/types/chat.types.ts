@@ -124,10 +124,10 @@ export interface BackgroundTask {
 
 export type SubagentStatus = 'running' | 'completed' | 'failed' | 'stopped';
 
-// One entry of a subagent's activity log: a tool call, or something it thought
-// or wrote.
+// One entry of a subagent's activity log: a tool call, something it thought or
+// wrote, or a message Claude sent it after its prompt.
 export interface SubagentActivity {
-  kind: 'text' | 'thinking' | 'tool';
+  kind: 'text' | 'thinking' | 'tool' | 'message';
   id?: string;
   name?: string;
   title?: string;
@@ -171,9 +171,9 @@ export interface Subagent {
   result?: string;
   tool_count: number;
   last_activity: string;
-  // Background task id, for stopping it; only while it runs.
+  // Claude Code's id for it: for stopping it, and what Claude messages it by.
   task_id?: string;
-  // Unix seconds.
+  // Of its latest run, as Claude can continue a finished one. Unix seconds.
   started_at: number;
   finished_at: number | null;
   prompt?: string;

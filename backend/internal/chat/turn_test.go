@@ -46,6 +46,7 @@ func newTestModule(t *testing.T) (*Module, *db.DB) {
 		bgTasks: map[string][]backgroundTask{}, bgOwner: map[string]string{}, pending: map[string][]claude.Message{},
 		live: map[string]*claude.Session{},
 	}
+	m.subs.load = m.subagentByTask
 	return m, d
 }
 
